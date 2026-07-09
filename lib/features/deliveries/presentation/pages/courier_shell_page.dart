@@ -1279,16 +1279,13 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
                       notifier.advanceDelivery(delivery);
                     },
               style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: theme.colorScheme.primary,
+                foregroundColor: theme.colorScheme.onPrimary,
               ),
               child: isBusy
                   ? const SizedBox.square(
                       dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : Text(
                       action.buttonLabel,

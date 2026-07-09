@@ -1,17 +1,5 @@
 import 'package:flutter/material.dart';
 
-abstract final class AppColors {
-  static const Color pageGradientStart = Color(0xFFFCFCFC);
-  static const Color pageGradientEnd = Color(0xFFF7F7F8);
-
-  static const Color pillSurface = Color(0xFFF4F4F5);
-  static const Color pillContent = Color(0xFF5F5F63);
-
-  static const Color bottomBarBackground = Color(0xFFFFFFFF);
-  static const Color bottomBarShadow = Color(0x12111111);
-  static const Color bottomBarSecondaryText = Color(0xFF5F5F63);
-}
-
 abstract final class AppInsets {
   static const EdgeInsets listPage = EdgeInsets.fromLTRB(20, 12, 20, 32);
   static const EdgeInsets bottomBarSafeArea = EdgeInsets.fromLTRB(

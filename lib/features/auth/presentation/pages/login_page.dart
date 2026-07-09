@@ -81,6 +81,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     final authState = ref.watch(authViewModelProvider);
     final isSubmitting = authState.isSubmitting;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Iniciar sesión')),
@@ -157,14 +158,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   key: const ValueKey('login_button'),
                                   onPressed: isSubmitting ? null : _submit,
                                   child: isSubmitting
-                                      ? const SizedBox(
+                                      ? SizedBox(
                                           height: 18,
                                           width: 18,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2,
                                             valueColor:
                                                 AlwaysStoppedAnimation<Color>(
-                                                  Colors.white,
+                                                  scheme.onSurfaceVariant,
                                                 ),
                                           ),
                                         )
