@@ -311,45 +311,61 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
     final snapshot = widget.state.snapshot;
     final user = ref.watch(authViewModelProvider.select((value) => value.user));
     final deliveries = _filterDeliveries(_allDeliveries(snapshot));
+    final hasQuery = _searchQuery.trim().isNotEmpty;
 
-    return ListView(
+    return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: AppInsets.listPage,
-      children: [
-        _PortalWelcomeBlock(snapshot: snapshot, email: user?.email),
-        const SizedBox(height: AppSpacing.lg),
-        _PortalMetricsCard(snapshot: snapshot),
-        const SizedBox(height: AppSpacing.md),
-        _DeliverySearchInput(
-          controller: _searchController,
-          hasQuery: _searchQuery.trim().isNotEmpty,
-          onClear: _clearSearch,
+      slivers: [
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _DeliveryWorkbenchHeaderDelegate(
+            snapshot: snapshot,
+            email: user?.email,
+            controller: _searchController,
+            hasQuery: hasQuery,
+            onClear: _clearSearch,
+            selectedFilter: _selectedFilter,
+            onSelected: _selectFilter,
+          ),
         ),
-        const SizedBox(height: AppSpacing.md),
-        _DeliveryFilterChips(
-          selectedFilter: _selectedFilter,
-          onSelected: _selectFilter,
+        SliverPadding(
+          padding: AppInsets.listPage.copyWith(top: AppSpacing.lg, bottom: 0),
+          sliver: SliverToBoxAdapter(
+            child: _DeliveryListHeader(count: deliveries.length),
+          ),
         ),
-        const SizedBox(height: AppSpacing.lg),
-        _DeliveryListHeader(count: deliveries.length),
-        const SizedBox(height: AppSpacing.sm),
         if (deliveries.isEmpty)
-          _InlineEmptyState(
-            icon: Icons.search_off_outlined,
-            title: 'No hay entregas para mostrar',
-            subtitle: _searchQuery.trim().isEmpty
-                ? 'Prueba otro estado de entrega.'
-                : 'No encontramos coincidencias con tu busqueda.',
+          SliverPadding(
+            padding: AppInsets.listPage.copyWith(top: AppSpacing.sm),
+            sliver: SliverToBoxAdapter(
+              child: _InlineEmptyState(
+                icon: Icons.search_off_outlined,
+                title: 'No hay entregas para mostrar',
+                subtitle: hasQuery
+                    ? 'No encontramos coincidencias con tu busqueda.'
+                    : 'Prueba otro estado de entrega.',
+              ),
+            ),
           )
         else
-          for (final delivery in deliveries) ...[
-            DeliveryTaskCard(
-              key: ValueKey('delivery_${delivery.id}'),
-              delivery: delivery,
-              onOpenDetails: () => widget.onOpenDetails(delivery),
+          SliverPadding(
+            padding: AppInsets.listPage.copyWith(top: AppSpacing.sm),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate((context, index) {
+                if (index.isOdd) {
+                  return const SizedBox(height: AppSpacing.md);
+                }
+
+                final delivery = deliveries[index ~/ 2];
+                return DeliveryTaskCard(
+                  key: ValueKey('delivery_${delivery.id}'),
+                  delivery: delivery,
+                  compact: true,
+                  onOpenDetails: () => widget.onOpenDetails(delivery),
+                );
+              }, childCount: deliveries.length * 2 - 1),
             ),
-            const SizedBox(height: AppSpacing.md),
-          ],
+          ),
       ],
     );
   }
@@ -383,11 +399,236 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
   }
 }
 
-class _PortalWelcomeBlock extends StatelessWidget {
-  const _PortalWelcomeBlock({required this.snapshot, this.email});
+class _DeliveryWorkbenchHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _DeliveryWorkbenchHeaderDelegate({
+    required this.snapshot,
+    required this.controller,
+    required this.hasQuery,
+    required this.onClear,
+    required this.selectedFilter,
+    required this.onSelected,
+    this.email,
+  });
+
+  static const double _collapsedExtent = 164;
+  static const double _expandedExtent = 234;
+  static const double _collapsedSummaryHeight = 42;
+  static const double _expandedSummaryHeight = 112;
 
   final CourierDashboardSnapshot snapshot;
   final String? email;
+  final TextEditingController controller;
+  final bool hasQuery;
+  final VoidCallback onClear;
+  final _DeliveryListFilter selectedFilter;
+  final ValueChanged<_DeliveryListFilter> onSelected;
+
+  @override
+  double get minExtent => _collapsedExtent;
+
+  @override
+  double get maxExtent => _expandedExtent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final theme = Theme.of(context);
+    final collapseProgress = (shrinkOffset / (maxExtent - minExtent))
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final summaryHeight = _lerpDouble(
+      _expandedSummaryHeight,
+      _collapsedSummaryHeight,
+      collapseProgress,
+    );
+
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      elevation: overlapsContent || collapseProgress > 0 ? 2 : 0,
+      shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.12),
+      surfaceTintColor: Colors.transparent,
+      child: SizedBox.expand(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: summaryHeight,
+                child: _CourierOverviewSummary(
+                  snapshot: snapshot,
+                  email: email,
+                  collapseProgress: collapseProgress,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                height: 48,
+                child: _DeliverySearchInput(
+                  controller: controller,
+                  hasQuery: hasQuery,
+                  onClear: onClear,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                height: 38,
+                child: _DeliveryFilterChips(
+                  selectedFilter: selectedFilter,
+                  onSelected: onSelected,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_DeliveryWorkbenchHeaderDelegate oldDelegate) {
+    return oldDelegate.snapshot != snapshot ||
+        oldDelegate.email != email ||
+        oldDelegate.controller != controller ||
+        oldDelegate.hasQuery != hasQuery ||
+        oldDelegate.selectedFilter != selectedFilter;
+  }
+}
+
+class _CourierOverviewSummary extends StatelessWidget {
+  const _CourierOverviewSummary({
+    required this.snapshot,
+    required this.collapseProgress,
+    this.email,
+  });
+
+  final CourierDashboardSnapshot snapshot;
+  final String? email;
+  final double collapseProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < 96) {
+          return _CompactCourierSummary(snapshot: snapshot);
+        }
+
+        return _ExpandedCourierSummary(
+          snapshot: snapshot,
+          email: email,
+          collapseProgress: collapseProgress,
+        );
+      },
+    );
+  }
+}
+
+class _ExpandedCourierSummary extends StatelessWidget {
+  const _ExpandedCourierSummary({
+    required this.snapshot,
+    required this.collapseProgress,
+    this.email,
+  });
+
+  final CourierDashboardSnapshot snapshot;
+  final String? email;
+  final double collapseProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final shift = snapshot.shift;
+    final pendingDistance = _pendingDistance(snapshot);
+    final greetingOpacity = (1 - collapseProgress * 1.4)
+        .clamp(0.0, 1.0)
+        .toDouble();
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(AppRadii.medium),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Opacity(
+                    opacity: greetingOpacity,
+                    child: Text(
+                      'Hola, ${_nameFromEmail(email)}',
+                      style: theme.textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _AvailabilityPill(isOnline: shift.isOnline),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final metrics = <_SummaryMetricData>[
+                    _SummaryMetricData(
+                      icon: Icons.local_shipping_outlined,
+                      label: 'Activas',
+                      value: snapshot.assignedDeliveries.length.toString(),
+                    ),
+                    _SummaryMetricData(
+                      icon: Icons.assignment_outlined,
+                      label: 'Disponibles',
+                      value: snapshot.availableDeliveries.length.toString(),
+                    ),
+                    _SummaryMetricData(
+                      icon: Icons.payments_outlined,
+                      label: 'Ganancias',
+                      value: _formatMoney(shift.todayEarnings, shift.currency),
+                    ),
+                    if (constraints.maxWidth >= 520)
+                      _SummaryMetricData(
+                        icon: Icons.route_outlined,
+                        label: 'Distancia',
+                        value: pendingDistance == 0
+                            ? '-'
+                            : '${pendingDistance.toStringAsFixed(1)} km',
+                      ),
+                  ];
+
+                  return Row(
+                    children: [
+                      for (var index = 0; index < metrics.length; index++) ...[
+                        if (index > 0) const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: _SummaryMetricTile(metric: metrics[index]),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactCourierSummary extends StatelessWidget {
+  const _CompactCourierSummary({required this.snapshot});
+
+  final CourierDashboardSnapshot snapshot;
 
   @override
   Widget build(BuildContext context) {
@@ -395,102 +636,77 @@ class _PortalWelcomeBlock extends StatelessWidget {
     final scheme = theme.colorScheme;
     final shift = snapshot.shift;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
           children: [
+            _AvailabilityPill(isOnline: shift.isOnline),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: Text(
-                'Hola, ${_nameFromEmail(email)}',
-                style: theme.textTheme.headlineMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final showEarnings = constraints.maxWidth >= 190;
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      _CompactSummaryMetric(
+                        label: 'Activas',
+                        value: snapshot.assignedDeliveries.length.toString(),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _CompactSummaryMetric(
+                        label: 'Disp.',
+                        value: snapshot.availableDeliveries.length.toString(),
+                      ),
+                      if (showEarnings) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: _CompactSummaryMetric(
+                            label: 'Hoy',
+                            value: _formatMoney(
+                              shift.todayEarnings,
+                              shift.currency,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            AppIconLabelPill(
-              icon: shift.isOnline
-                  ? Icons.radio_button_checked
-                  : Icons.pause_circle_outline,
-              label: shift.isOnline ? 'Disponible' : 'Pausado',
-              iconColor: shift.isOnline ? scheme.tertiary : scheme.error,
-              padding: AppInsets.pillCompact,
-            ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Estas son tus entregas asignadas',
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PortalMetricsCard extends StatelessWidget {
-  const _PortalMetricsCard({required this.snapshot});
-
-  final CourierDashboardSnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    final shift = snapshot.shift;
-    final pendingDistance = <DeliveryTask>[
-      ...snapshot.assignedDeliveries,
-      ...snapshot.availableDeliveries,
-    ].fold<double>(0, (total, delivery) => total + (delivery.distanceKm ?? 0));
-
-    return Card(
-      child: Padding(
-        padding: AppInsets.card,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth > 520 ? 4 : 2;
-            return GridView.count(
-              crossAxisCount: columns,
-              crossAxisSpacing: AppSpacing.md,
-              mainAxisSpacing: AppSpacing.md,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: columns == 4 ? 1.85 : 2.4,
-              children: [
-                _MetricSummaryItem(
-                  icon: Icons.local_shipping_outlined,
-                  label: 'Activas',
-                  value: snapshot.assignedDeliveries.length.toString(),
-                ),
-                _MetricSummaryItem(
-                  icon: Icons.check_circle_outline,
-                  label: 'Completadas hoy',
-                  value: shift.todayDeliveries.toString(),
-                ),
-                _MetricSummaryItem(
-                  icon: Icons.route_outlined,
-                  label: 'Distancia aprox.',
-                  value: pendingDistance == 0
-                      ? '-'
-                      : '${pendingDistance.toStringAsFixed(1)} km',
-                ),
-                _MetricSummaryItem(
-                  icon: Icons.payments_outlined,
-                  label: 'Ganancias',
-                  value: _formatMoney(shift.todayEarnings, shift.currency),
-                ),
-              ],
-            );
-          },
         ),
       ),
     );
   }
 }
 
-class _MetricSummaryItem extends StatelessWidget {
-  const _MetricSummaryItem({
+class _AvailabilityPill extends StatelessWidget {
+  const _AvailabilityPill({required this.isOnline});
+
+  final bool isOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppIconLabelPill(
+      icon: isOnline ? Icons.radio_button_checked : Icons.pause_circle_outline,
+      label: isOnline ? 'Disponible' : 'Pausado',
+      iconColor: isOnline ? scheme.tertiary : scheme.error,
+      padding: AppInsets.pillCompact,
+    );
+  }
+}
+
+class _SummaryMetricData {
+  const _SummaryMetricData({
     required this.icon,
     required this.label,
     required this.value,
@@ -499,48 +715,107 @@ class _MetricSummaryItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+}
+
+class _SummaryMetricTile extends StatelessWidget {
+  const _SummaryMetricTile({required this.metric});
+
+  final _SummaryMetricData metric;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 18, color: scheme.primary),
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppRadii.small),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          children: [
+            Icon(metric.icon, size: 17, color: scheme.primary),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    metric.value,
+                    style: theme.textTheme.labelLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    metric.label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                value,
-                style: theme.textTheme.titleSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: theme.textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+      ),
+    );
+  }
+}
+
+class _CompactSummaryMetric extends StatelessWidget {
+  const _CompactSummaryMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(width: 3),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 92),
+          child: Text(
+            value,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
     );
   }
+}
+
+double _pendingDistance(CourierDashboardSnapshot snapshot) {
+  return <DeliveryTask>[
+    ...snapshot.assignedDeliveries,
+    ...snapshot.availableDeliveries,
+  ].fold<double>(0, (total, delivery) => total + (delivery.distanceKm ?? 0));
+}
+
+double _lerpDouble(double start, double end, double progress) {
+  return start + (end - start) * progress;
 }
 
 class _DeliverySearchInput extends StatelessWidget {
@@ -596,6 +871,11 @@ class _DeliverySearchInput extends StatelessWidget {
                 key: const ValueKey('delivery_search_clear_button'),
                 tooltip: 'Limpiar busqueda',
                 visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                padding: EdgeInsets.zero,
                 onPressed: onClear,
                 icon: const Icon(Icons.close_rounded),
               ),
@@ -631,6 +911,9 @@ class _DeliveryFilterChips extends StatelessWidget {
               key: ValueKey(
                 'delivery_filter_${_DeliveryListFilter.values[index].name}',
               ),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              showCheckmark: false,
               label: Text(_DeliveryListFilter.values[index].label),
               selected: selectedFilter == _DeliveryListFilter.values[index],
               onSelected: (selected) {

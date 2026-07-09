@@ -26,10 +26,20 @@ class DeliveryTaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (compact && primaryActionLabel == null && onPrimaryAction == null) {
+      return _CompactDeliveryTaskCard(
+        delivery: delivery,
+        onOpenDetails: onOpenDetails,
+      );
+    }
+
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final money = _formatMoney(delivery.earningsAmount, delivery.currency);
-    final eta = _formatEta(delivery.estimatedDropoffAt);
+    final money = _formatDeliveryMoney(
+      delivery.earningsAmount,
+      delivery.currency,
+    );
+    final eta = _formatDeliveryEta(delivery.estimatedDropoffAt);
 
     return Card(
       child: InkWell(
@@ -172,39 +182,205 @@ class DeliveryTaskCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  String? _formatEta(DateTime? target) {
-    if (target == null) return null;
-    final minutes = target.difference(DateTime.now()).inMinutes;
-    if (minutes <= 0) return null;
-    return '~$minutes min';
+class _CompactDeliveryTaskCard extends StatelessWidget {
+  const _CompactDeliveryTaskCard({
+    required this.delivery,
+    required this.onOpenDetails,
+  });
+
+  final DeliveryTask delivery;
+  final VoidCallback? onOpenDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final money = _formatDeliveryMoney(
+      delivery.earningsAmount,
+      delivery.currency,
+    );
+    final eta = _formatDeliveryEta(delivery.estimatedDropoffAt);
+    final distance = delivery.distanceKm == null
+        ? null
+        : '${delivery.distanceKm!.toStringAsFixed(1)} km';
+    final secondaryMeta = eta ?? distance;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onOpenDetails,
+        borderRadius: BorderRadius.circular(AppRadii.medium),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _MerchantAvatar(
+                name: delivery.merchantName,
+                size: 40,
+                iconSize: 22,
+                radius: 12,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            delivery.merchantName,
+                            style: theme.textTheme.titleSmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        DeliveryStatusChip(status: delivery.status),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Pedido ${delivery.code} - ${delivery.customerName}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            delivery.dropoff.address,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _CompactDeliveryMeta(
+                          icon: Icons.inventory_2_outlined,
+                          label: '${delivery.itemsCount} items',
+                        ),
+                        if (secondaryMeta != null) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          _CompactDeliveryMeta(
+                            icon: eta == null
+                                ? Icons.route_outlined
+                                : Icons.schedule_outlined,
+                            label: secondaryMeta,
+                          ),
+                        ],
+                        if (money != null) ...[
+                          const Spacer(),
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              money,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (onOpenDetails != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
+}
 
-  String? _formatMoney(double? amount, String currency) {
-    if (amount == null) return null;
-    if (currency.toUpperCase() == 'PYG') {
-      return CurrencyFormatter.formatGuarani(amount);
-    }
-    return '${currency.toUpperCase()} ${amount.toStringAsFixed(2)}';
+class _CompactDeliveryMeta extends StatelessWidget {
+  const _CompactDeliveryMeta({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
   }
 }
 
 class _MerchantAvatar extends StatelessWidget {
-  const _MerchantAvatar({required this.name});
+  const _MerchantAvatar({
+    required this.name,
+    this.size = 48,
+    this.iconSize = 26,
+    this.radius = 14,
+  });
 
   final String name;
+  final double size;
+  final double iconSize;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      width: 48,
-      height: 48,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(radius),
         color: scheme.surfaceContainerHighest,
       ),
-      child: Icon(_iconFor(name), color: scheme.onSurfaceVariant, size: 26),
+      child: Icon(
+        _iconFor(name),
+        color: scheme.onSurfaceVariant,
+        size: iconSize,
+      ),
     );
   }
 
@@ -217,4 +393,19 @@ class _MerchantAvatar extends StatelessWidget {
     }
     return Icons.storefront_rounded;
   }
+}
+
+String? _formatDeliveryEta(DateTime? target) {
+  if (target == null) return null;
+  final minutes = target.difference(DateTime.now()).inMinutes;
+  if (minutes <= 0) return null;
+  return '~$minutes min';
+}
+
+String? _formatDeliveryMoney(double? amount, String currency) {
+  if (amount == null) return null;
+  if (currency.toUpperCase() == 'PYG') {
+    return CurrencyFormatter.formatGuarani(amount);
+  }
+  return '${currency.toUpperCase()} ${amount.toStringAsFixed(2)}';
 }
