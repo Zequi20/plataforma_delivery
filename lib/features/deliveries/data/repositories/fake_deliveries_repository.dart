@@ -1,0 +1,241 @@
+import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_shift.dart';
+import '../../domain/entities/delivery_location.dart';
+import '../../domain/entities/delivery_task.dart';
+import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/repositories/deliveries_repository.dart';
+
+class FakeDeliveriesRepository implements DeliveriesRepository {
+  FakeDeliveriesRepository({
+    Duration artificialDelay = const Duration(milliseconds: 250),
+  }) : _artificialDelay = artificialDelay,
+       _deliveries = _seedDeliveries();
+
+  final Duration _artificialDelay;
+  final List<DeliveryTask> _deliveries;
+  bool _isOnline = true;
+
+  @override
+  Future<CourierDashboardSnapshot> loadDashboard({String? courierId}) async {
+    await Future<void>.delayed(_artificialDelay);
+    return _snapshot();
+  }
+
+  @override
+  Future<DeliveryTask> acceptDelivery({
+    required String orderId,
+    int? expectedVersion,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    final delivery = _find(orderId);
+    if (!delivery.isAvailable) {
+      throw const DeliveriesException('El pedido ya no esta disponible.');
+    }
+    final accepted = delivery.copyWith(
+      status: DeliveryTaskStatus.headingToMerchant,
+      version: (delivery.version ?? 0) + 1,
+    );
+    _replace(accepted);
+    return accepted;
+  }
+
+  @override
+  Future<DeliveryTask> updateDeliveryStatus({
+    required String orderId,
+    required DeliveryTaskStatus status,
+    int? expectedVersion,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    final delivery = _find(orderId);
+    final updated = delivery.copyWith(
+      status: status,
+      version: (delivery.version ?? 0) + 1,
+    );
+    _replace(updated);
+    return updated;
+  }
+
+  @override
+  Future<void> setAvailability({
+    required bool isOnline,
+    String? courierId,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    _isOnline = isOnline;
+  }
+
+  CourierDashboardSnapshot _snapshot() {
+    final available = _deliveries
+        .where((delivery) => delivery.isAvailable)
+        .toList(growable: false);
+    final assigned = _deliveries
+        .where((delivery) => delivery.isActive)
+        .toList(growable: false);
+    final completed = _deliveries
+        .where((delivery) => delivery.isDone)
+        .toList(growable: false);
+    final cancelled = _deliveries
+        .where((delivery) => delivery.status == DeliveryTaskStatus.cancelled)
+        .toList(growable: false);
+    final earnings = completed.fold<double>(
+      0,
+      (total, delivery) => total + (delivery.earningsAmount ?? 0),
+    );
+
+    return CourierDashboardSnapshot(
+      shift: CourierShift(
+        isOnline: _isOnline,
+        todayDeliveries: completed.length,
+        todayEarnings: earnings,
+        currency: 'PYG',
+        acceptanceRate: 0.92,
+        rating: 4.86,
+        activeMinutes: 186,
+        currentZone: 'Centro',
+      ),
+      availableDeliveries: available,
+      assignedDeliveries: assigned,
+      completedDeliveries: completed,
+      cancelledDeliveries: cancelled,
+    );
+  }
+
+  DeliveryTask _find(String orderId) {
+    for (final delivery in _deliveries) {
+      if (delivery.id == orderId) return delivery;
+    }
+    throw const DeliveriesException('No se encontro el pedido.');
+  }
+
+  void _replace(DeliveryTask delivery) {
+    final index = _deliveries.indexWhere((item) => item.id == delivery.id);
+    if (index == -1) {
+      _deliveries.add(delivery);
+      return;
+    }
+    _deliveries[index] = delivery;
+  }
+
+  static List<DeliveryTask> _seedDeliveries() {
+    final now = DateTime.now();
+    return <DeliveryTask>[
+      DeliveryTask(
+        id: 'o_4101',
+        code: '#4101',
+        status: DeliveryTaskStatus.headingToMerchant,
+        merchantName: 'Pizza Norte',
+        customerName: 'Lucia Benitez',
+        pickup: const DeliveryLocation(
+          label: 'Retiro',
+          address: 'Av. Espana 1430',
+          instructions: 'Mostrador lateral',
+          latitude: -25.2858,
+          longitude: -57.5783,
+        ),
+        dropoff: const DeliveryLocation(
+          label: 'Entrega',
+          address: 'Tte. Vera 826',
+          instructions: 'Casa con porton gris',
+          latitude: -25.2924,
+          longitude: -57.5931,
+        ),
+        itemsCount: 3,
+        currency: 'PYG',
+        distanceKm: 4.2,
+        earningsAmount: 12000,
+        createdAt: now.subtract(const Duration(minutes: 18)),
+        estimatedPickupAt: now.add(const Duration(minutes: 6)),
+        estimatedDropoffAt: now.add(const Duration(minutes: 24)),
+        version: 3,
+        notes: 'Confirmar bebida antes de retirar.',
+      ),
+      DeliveryTask(
+        id: 'o_4102',
+        code: '#4102',
+        status: DeliveryTaskStatus.available,
+        merchantName: 'Mercado San Jose',
+        customerName: 'Diego Amarilla',
+        pickup: const DeliveryLocation(
+          label: 'Retiro',
+          address: 'Mcal. Lopez 2201',
+          latitude: -25.2891,
+          longitude: -57.5751,
+        ),
+        dropoff: const DeliveryLocation(
+          label: 'Entrega',
+          address: 'Cap. Figari 910',
+          instructions: 'Piso 3, dpto. B',
+          latitude: -25.2995,
+          longitude: -57.5868,
+        ),
+        itemsCount: 6,
+        currency: 'PYG',
+        distanceKm: 3.4,
+        earningsAmount: 10000,
+        createdAt: now.subtract(const Duration(minutes: 5)),
+        estimatedPickupAt: now.add(const Duration(minutes: 12)),
+        estimatedDropoffAt: now.add(const Duration(minutes: 32)),
+        version: 1,
+      ),
+      DeliveryTask(
+        id: 'o_4103',
+        code: '#4103',
+        status: DeliveryTaskStatus.available,
+        merchantName: 'Farmacia Central',
+        customerName: 'Ana Caballero',
+        pickup: const DeliveryLocation(
+          label: 'Retiro',
+          address: 'Palma 540',
+          latitude: -25.2805,
+          longitude: -57.6351,
+        ),
+        dropoff: const DeliveryLocation(
+          label: 'Entrega',
+          address: 'Brasil 1245',
+          latitude: -25.2879,
+          longitude: -57.6211,
+        ),
+        itemsCount: 2,
+        currency: 'PYG',
+        distanceKm: 2.1,
+        earningsAmount: 8500,
+        createdAt: now.subtract(const Duration(minutes: 2)),
+        estimatedPickupAt: now.add(const Duration(minutes: 9)),
+        estimatedDropoffAt: now.add(const Duration(minutes: 28)),
+        version: 1,
+      ),
+      DeliveryTask(
+        id: 'o_4098',
+        code: '#4098',
+        status: DeliveryTaskStatus.delivered,
+        merchantName: 'Cafe Lapacho',
+        customerName: 'Marcos Rojas',
+        pickup: const DeliveryLocation(address: 'Eligio Ayala 1120'),
+        dropoff: const DeliveryLocation(address: 'Azara 744'),
+        itemsCount: 2,
+        currency: 'PYG',
+        distanceKm: 2.8,
+        earningsAmount: 9000,
+        createdAt: now.subtract(const Duration(hours: 2)),
+        estimatedDropoffAt: now.subtract(const Duration(hours: 1, minutes: 25)),
+        version: 4,
+      ),
+      DeliveryTask(
+        id: 'o_4097',
+        code: '#4097',
+        status: DeliveryTaskStatus.cancelled,
+        merchantName: 'Heladeria Las Palmas',
+        customerName: 'Sofia Duarte',
+        pickup: const DeliveryLocation(address: 'San Martin 890'),
+        dropoff: const DeliveryLocation(address: 'Denis Roa 1340'),
+        itemsCount: 1,
+        currency: 'PYG',
+        distanceKm: 1.7,
+        earningsAmount: 0,
+        createdAt: now.subtract(const Duration(hours: 3)),
+        version: 2,
+        notes: 'Cancelado por el cliente antes del retiro.',
+      ),
+    ];
+  }
+}

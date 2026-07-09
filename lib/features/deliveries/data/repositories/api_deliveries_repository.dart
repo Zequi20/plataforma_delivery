@@ -1,0 +1,418 @@
+import 'package:dio/dio.dart';
+
+import '../../../../core/config/app_env.dart';
+import '../../../../core/network/problem_details.dart';
+import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_shift.dart';
+import '../../domain/entities/delivery_location.dart';
+import '../../domain/entities/delivery_task.dart';
+import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/repositories/deliveries_repository.dart';
+
+class ApiDeliveriesRepository implements DeliveriesRepository {
+  ApiDeliveriesRepository({
+    required Dio dio,
+    this.ordersBaseUrl = AppEnv.ordersBaseUrl,
+    this.authBaseUrl = AppEnv.authBaseUrl,
+  }) : _dio = dio;
+
+  final Dio _dio;
+  final String ordersBaseUrl;
+  final String authBaseUrl;
+
+  @override
+  Future<CourierDashboardSnapshot> loadDashboard({String? courierId}) async {
+    try {
+      final response = await _dio.get<Object?>(
+        '$ordersBaseUrl/orders',
+        queryParameters: <String, Object?>{
+          'roleScope': 'courier',
+          'courierId': courierId,
+          'limit': 40,
+          'expand': 'merchant,customer,courier',
+        }..removeWhere((key, value) => value == null || value == ''),
+        options: Options(headers: const {'Accept': apiAcceptHeader}),
+      );
+      final tasks = _extractItems(
+        response.data,
+      ).map(_mapDeliveryTask).whereType<DeliveryTask>().toList(growable: false);
+
+      final available = tasks
+          .where((delivery) => delivery.isAvailable)
+          .toList(growable: false);
+      final assigned = tasks
+          .where((delivery) => delivery.isActive)
+          .toList(growable: false);
+      final completed = tasks
+          .where((delivery) => delivery.isDone)
+          .toList(growable: false);
+      final cancelled = tasks
+          .where((delivery) => delivery.status == DeliveryTaskStatus.cancelled)
+          .toList(growable: false);
+
+      return CourierDashboardSnapshot(
+        shift: _mapShift(response.data, completed: completed),
+        availableDeliveries: available,
+        assignedDeliveries: assigned,
+        completedDeliveries: completed,
+        cancelledDeliveries: cancelled,
+      );
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    } catch (_) {
+      throw const DeliveriesException('No se pudieron cargar las entregas.');
+    }
+  }
+
+  @override
+  Future<DeliveryTask> acceptDelivery({
+    required String orderId,
+    int? expectedVersion,
+  }) async {
+    try {
+      final payload = <String, Object?>{};
+      if (expectedVersion != null) {
+        payload['expectedVersion'] = expectedVersion;
+      }
+      final response = await _dio.post<Object?>(
+        '$ordersBaseUrl/orders/$orderId/assign',
+        data: payload,
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+      final task = _mapDeliveryTask(_extractObject(response.data));
+      if (task != null) return task;
+
+      return updateDeliveryStatus(
+        orderId: orderId,
+        status: DeliveryTaskStatus.headingToMerchant,
+        expectedVersion: expectedVersion,
+      );
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  @override
+  Future<DeliveryTask> updateDeliveryStatus({
+    required String orderId,
+    required DeliveryTaskStatus status,
+    int? expectedVersion,
+  }) async {
+    try {
+      final payload = <String, Object?>{'status': status.apiValue};
+      if (expectedVersion != null) {
+        payload['expectedVersion'] = expectedVersion;
+      }
+      final response = await _dio.patch<Object?>(
+        '$ordersBaseUrl/orders/$orderId/status',
+        data: payload,
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+      final task = _mapDeliveryTask(_extractObject(response.data));
+      if (task == null) {
+        throw const DeliveriesException(
+          'No se pudo leer el pedido actualizado.',
+        );
+      }
+      return task;
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  @override
+  Future<void> setAvailability({
+    required bool isOnline,
+    String? courierId,
+  }) async {
+    final id = courierId?.trim();
+    if (id == null || id.isEmpty) return;
+
+    try {
+      await _dio.patch<Object?>(
+        '$authBaseUrl/couriers/$id',
+        data: <String, Object?>{'available': isOnline, 'isOnline': isOnline},
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  CourierShift _mapShift(
+    Object? payload, {
+    required List<DeliveryTask> completed,
+  }) {
+    final root = _extractObject(payload);
+    final summary =
+        _asMap(root?['summary']) ??
+        _asMap(root?['meta']) ??
+        _asMap(root?['stats']);
+    final earnings = completed.fold<double>(
+      0,
+      (total, delivery) => total + (delivery.earningsAmount ?? 0),
+    );
+
+    return CourierShift(
+      isOnline:
+          _readBool(summary, const ['isOnline', 'online', 'available']) ?? true,
+      todayDeliveries:
+          _readInt(summary, const ['todayDeliveries', 'completedToday']) ??
+          completed.length,
+      todayEarnings:
+          _readDouble(summary, const ['todayEarnings', 'earningsToday']) ??
+          earnings,
+      currency: _readString(summary, const ['currency']) ?? 'PYG',
+      acceptanceRate: _readDouble(summary, const [
+        'acceptanceRate',
+        'acceptance',
+      ]),
+      rating: _readDouble(summary, const ['rating', 'score']),
+      activeMinutes: _readInt(summary, const [
+        'activeMinutes',
+        'onlineMinutes',
+      ]),
+      currentZone: _readString(summary, const ['zone', 'currentZone']),
+    );
+  }
+
+  DeliveryTask? _mapDeliveryTask(Object? value) {
+    final json = _asMap(value);
+    if (json == null) return null;
+    final id = _readString(json, const ['id', 'orderId', 'order_id']);
+    if (id == null) return null;
+
+    final merchant = _asMap(json['merchant']);
+    final customer = _asMap(json['customer']);
+    final pickupLocation =
+        _asMap(json['pickup']) ??
+        _asMap(json['pickupLocation']) ??
+        _asMap(merchant?['address']) ??
+        merchant;
+    final dropoffLocation =
+        _asMap(json['dropoff']) ??
+        _asMap(json['dropoffLocation']) ??
+        _asMap(json['deliveryLocation']) ??
+        json;
+    final code =
+        _readString(json, const ['code', 'number', 'shortId']) ?? '#$id';
+
+    return DeliveryTask(
+      id: id,
+      code: code.startsWith('#') ? code : '#$code',
+      status: deliveryTaskStatusFromRaw(
+        _readString(json, const ['status', 'orderStatus', 'deliveryStatus']),
+      ),
+      merchantName:
+          _readString(json, const ['merchantName', 'commerceName']) ??
+          _readString(merchant, const ['name', 'merchantName']) ??
+          'Comercio',
+      customerName:
+          _readString(json, const ['customerName', 'clientName']) ??
+          _readString(customer, const ['name', 'email']) ??
+          'Cliente',
+      pickup: _mapLocation(pickupLocation, fallbackAddress: 'Retiro'),
+      dropoff: _mapLocation(
+        dropoffLocation,
+        fallbackAddress:
+            _readString(json, const ['address', 'deliveryAddress']) ??
+            'Entrega',
+      ),
+      itemsCount:
+          _readInt(json, const ['itemsCount', 'itemCount', 'totalItems']) ??
+          _readItems(json).length,
+      currency: _readString(json, const ['currency']) ?? 'PYG',
+      distanceKm: _readDouble(json, const ['distanceKm', 'distance']),
+      earningsAmount: _readDouble(json, const [
+        'courierFee',
+        'deliveryFee',
+        'earnings',
+        'earningsAmount',
+      ]),
+      createdAt: _readDateTime(json, const ['createdAt', 'created_at']),
+      estimatedPickupAt: _readDateTime(json, const [
+        'estimatedPickupAt',
+        'pickupEta',
+      ]),
+      estimatedDropoffAt: _readDateTime(json, const [
+        'estimatedDropoffAt',
+        'deliveryEta',
+        'eta',
+      ]),
+      version: _readInt(json, const ['version']),
+      notes: _readString(json, const ['notes', 'deliveryNotes']),
+    );
+  }
+
+  DeliveryLocation _mapLocation(
+    Map<String, dynamic>? json, {
+    required String fallbackAddress,
+  }) {
+    return DeliveryLocation(
+      label: _readString(json, const ['label', 'name', 'title']),
+      address:
+          _readString(json, const [
+            'address',
+            'formattedAddress',
+            'street',
+            'location',
+          ]) ??
+          fallbackAddress,
+      latitude: _readDouble(json, const ['latitude', 'lat']),
+      longitude: _readDouble(json, const ['longitude', 'lng', 'lon']),
+      instructions: _readString(json, const [
+        'instructions',
+        'notes',
+        'reference',
+      ]),
+    );
+  }
+
+  List<Object?> _extractItems(Object? payload) {
+    final root = _extractObject(payload);
+    final direct = _asList(payload);
+    if (direct != null) return direct;
+    if (root == null) return const <Object?>[];
+
+    final candidates = <Object?>[
+      root['data'],
+      root['items'],
+      root['orders'],
+      root['results'],
+    ];
+
+    for (final candidate in candidates) {
+      final list = _asList(candidate);
+      if (list != null) return list;
+      final nested = _asMap(candidate);
+      final nestedList =
+          _asList(nested?['items']) ??
+          _asList(nested?['orders']) ??
+          _asList(nested?['data']);
+      if (nestedList != null) return nestedList;
+    }
+
+    return const <Object?>[];
+  }
+
+  List<Object?> _readItems(Map<String, dynamic> json) {
+    return _asList(json['items']) ??
+        _asList(json['orderItems']) ??
+        const <Object?>[];
+  }
+
+  Map<String, dynamic>? _extractObject(Object? payload) {
+    final root = _asMap(payload);
+    if (root == null) return null;
+    final data = _asMap(root['data']);
+    return data ?? root;
+  }
+
+  Map<String, dynamic>? _asMap(Object? value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) {
+      return value.map((key, dynamic item) => MapEntry(key.toString(), item));
+    }
+    return null;
+  }
+
+  List<Object?>? _asList(Object? value) {
+    if (value is List<Object?>) return value;
+    if (value is List) return value.cast<Object?>();
+    return null;
+  }
+
+  String? _readString(Map<String, dynamic>? json, List<String> keys) {
+    if (json == null) return null;
+    for (final key in keys) {
+      final raw = json[key];
+      if (raw == null) continue;
+      final value = raw.toString().trim();
+      if (value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
+  int? _readInt(Map<String, dynamic>? json, List<String> keys) {
+    if (json == null) return null;
+    for (final key in keys) {
+      final raw = json[key];
+      if (raw == null) continue;
+      if (raw is int) return raw;
+      if (raw is num) return raw.round();
+      final parsed = int.tryParse(raw.toString());
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  double? _readDouble(Map<String, dynamic>? json, List<String> keys) {
+    if (json == null) return null;
+    for (final key in keys) {
+      final raw = json[key];
+      if (raw == null) continue;
+      if (raw is num) return raw.toDouble();
+      final parsed = double.tryParse(raw.toString());
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  bool? _readBool(Map<String, dynamic>? json, List<String> keys) {
+    if (json == null) return null;
+    for (final key in keys) {
+      final raw = json[key];
+      if (raw == null) continue;
+      if (raw is bool) return raw;
+      final normalized = raw.toString().trim().toLowerCase();
+      if (normalized == 'true' || normalized == '1') return true;
+      if (normalized == 'false' || normalized == '0') return false;
+    }
+    return null;
+  }
+
+  DateTime? _readDateTime(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final raw = json[key];
+      if (raw == null) continue;
+      if (raw is DateTime) return raw;
+      final parsed = DateTime.tryParse(raw.toString());
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  String _resolveNetworkError(DioException error) {
+    final problem = error.problemDetails;
+    final problemMessage = problem?.message(preferViolation: true);
+    if (problemMessage != null) return problemMessage;
+
+    final statusCode = resolveErrorStatusCode(error, details: problem);
+    if (statusCode == null) {
+      return 'No se pudo conectar con el servidor.';
+    }
+    if (statusCode == 401) return 'La sesion expiro. Vuelve a iniciar sesion.';
+    if (statusCode == 403) return 'No tienes permiso para esta accion.';
+    if (statusCode == 404) return 'No se encontro el pedido.';
+    if (statusCode == 409) {
+      return 'El pedido cambio. Actualiza e intenta otra vez.';
+    }
+    if (statusCode >= 500) return 'El servicio de pedidos no responde.';
+    return 'No se pudo completar la accion.';
+  }
+}

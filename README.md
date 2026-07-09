@@ -1,0 +1,33 @@
+# y4pido_repartidor
+
+Plantilla Flutter para el portal mobile del repartidor de Y4Pido.
+
+Incluye:
+
+- Login dedicado al rol `courier`.
+- Dashboard de turno con disponibilidad, entregas activas y metricas del dia.
+- Lista de pedidos disponibles con accion de aceptar.
+- Avance de estados de entrega: retiro, salida al cliente y entrega.
+- Captura de ubicacion con `geolocator`.
+- Repositorio API preparado para `auth-svc` y `orders-svc`.
+- Repositorio fake para tests y desarrollo de UI sin backend.
+
+## Variables de entorno
+
+Copia `.env.example` a `.env` y ajusta las URLs segun tu ambiente.
+
+```bash
+cp .env.example .env
+flutter run --dart-define-from-file=.env
+```
+
+En Android Emulator usa `10.0.2.2` para apuntar al host.
+
+## Comandos utiles
+
+```bash
+flutter pub get
+dart format .
+flutter analyze
+flutter test
+```

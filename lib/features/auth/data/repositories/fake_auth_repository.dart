@@ -1,0 +1,44 @@
+import '../../domain/entities/app_role.dart';
+import '../../domain/entities/app_user.dart';
+import '../../domain/entities/auth_session.dart';
+import '../../domain/repositories/auth_repository.dart';
+
+class FakeAuthRepository implements AuthRepository {
+  const FakeAuthRepository({
+    this.artificialDelay = const Duration(milliseconds: 350),
+  });
+
+  final Duration artificialDelay;
+
+  @override
+  String? get accessToken => null;
+
+  @override
+  Future<AuthSession?> login({
+    required String email,
+    required String password,
+    required AppRole requestedRole,
+  }) async {
+    await Future<void>.delayed(artificialDelay);
+
+    final normalizedEmail = email.trim();
+    if (normalizedEmail.isEmpty || password.isEmpty) {
+      return null;
+    }
+
+    return AuthSession(
+      user: AppUser(
+        email: normalizedEmail,
+        role: requestedRole,
+        availableRoles: <AppRole>[requestedRole],
+        courierId: requestedRole == AppRole.courier ? 'courier_demo' : null,
+      ),
+      accessToken: 'fake-access-token',
+    );
+  }
+
+  @override
+  Future<void> logout() async {
+    return;
+  }
+}
