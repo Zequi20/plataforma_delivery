@@ -22,6 +22,39 @@ class CourierShellPage extends ConsumerStatefulWidget {
   ConsumerState<CourierShellPage> createState() => _CourierShellPageState();
 }
 
+enum _CourierSection {
+  deliveries(
+    label: 'Entregas',
+    icon: Icons.space_dashboard_outlined,
+    selectedIcon: Icons.space_dashboard,
+  ),
+  available(
+    label: 'Disponibles',
+    icon: Icons.assignment_outlined,
+    selectedIcon: Icons.assignment,
+  ),
+  earnings(
+    label: 'Ganancias',
+    icon: Icons.payments_outlined,
+    selectedIcon: Icons.payments,
+  ),
+  profile(
+    label: 'Perfil',
+    icon: Icons.person_outline,
+    selectedIcon: Icons.person,
+  );
+
+  const _CourierSection({
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
+
 class _CourierShellPageState extends ConsumerState<CourierShellPage> {
   int _selectedIndex = 0;
 
@@ -47,6 +80,7 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
     );
 
     final dashboard = ref.watch(courierDashboardViewModelProvider);
+    final user = ref.watch(authViewModelProvider.select((value) => value.user));
 
     return Scaffold(
       appBar: AppBar(
@@ -69,6 +103,14 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
           const SizedBox(width: 8),
         ],
       ),
+      drawer: _CourierNavigationDrawer(
+        selectedIndex: _selectedIndex,
+        email: user?.email,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+          Navigator.of(context).pop();
+        },
+      ),
       body: SafeArea(
         child: dashboard.when(
           loading: () => const _LoadingPage(),
@@ -87,34 +129,6 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
             child: _pageFor(state),
           ),
         ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.space_dashboard_outlined),
-            selectedIcon: Icon(Icons.space_dashboard),
-            label: 'Entregas',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'Disponibles',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.payments_outlined),
-            selectedIcon: Icon(Icons.payments),
-            label: 'Ganancias',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
-        ],
       ),
     );
   }
@@ -142,6 +156,78 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => _DeliveryDetailsSheet(initialDelivery: delivery),
+    );
+  }
+}
+
+class _CourierNavigationDrawer extends StatelessWidget {
+  const _CourierNavigationDrawer({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    this.email,
+  });
+
+  final int selectedIndex;
+  final String? email;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationDrawer(
+      selectedIndex: selectedIndex,
+      onDestinationSelected: onDestinationSelected,
+      children: [
+        _CourierDrawerHeader(email: email),
+        for (final section in _CourierSection.values)
+          NavigationDrawerDestination(
+            icon: Icon(section.icon),
+            selectedIcon: Icon(section.selectedIcon),
+            label: Text(section.label),
+          ),
+      ],
+    );
+  }
+}
+
+class _CourierDrawerHeader extends StatelessWidget {
+  const _CourierDrawerHeader({this.email});
+
+  final String? email;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 28, 28, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: scheme.primaryContainer,
+            foregroundColor: scheme.primary,
+            child: const Icon(Icons.local_shipping_outlined),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Y4Pido Repartidor',
+            style: theme.textTheme.titleMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            email ?? 'Sesion activa',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 }
