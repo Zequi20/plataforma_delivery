@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
@@ -13,12 +15,24 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
 
   final Duration _artificialDelay;
   final List<DeliveryTask> _deliveries;
+  final StreamController<DeliveryTask> _updates =
+      StreamController<DeliveryTask>.broadcast();
   bool _isOnline = true;
 
   @override
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId}) async {
     await Future<void>.delayed(_artificialDelay);
     return _snapshot();
+  }
+
+  @override
+  Stream<DeliveryTask> watchDeliveryUpdates({required String accessToken}) {
+    return _updates.stream;
+  }
+
+  void emitDeliveryUpdate(DeliveryTask delivery) {
+    _replace(delivery);
+    _updates.add(delivery);
   }
 
   @override

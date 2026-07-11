@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../../core/config/app_env.dart';
 import '../../../../core/network/problem_details.dart';
@@ -19,6 +23,69 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
   final Dio _dio;
   final String ordersBaseUrl;
   final String authBaseUrl;
+
+  @override
+  Stream<DeliveryTask> watchDeliveryUpdates({required String accessToken}) {
+    late final StreamController<DeliveryTask> controller;
+    io.Socket? socket;
+
+    void handleEvent(Object? payload) {
+      final root = _asMap(payload);
+      final snapshot = _asMap(root?['snapshot']);
+      final task = _mapDeliveryTask(snapshot?['order'] ?? root);
+      if (task != null && !controller.isClosed) {
+        controller.add(task);
+      }
+    }
+
+    void disconnect() {
+      final currentSocket = socket;
+      if (currentSocket == null) return;
+      currentSocket
+        ..off('order.assigned', handleEvent)
+        ..off('order.updated', handleEvent)
+        ..off('orders.updated', handleEvent)
+        ..dispose();
+      socket = null;
+    }
+
+    controller = StreamController<DeliveryTask>(
+      onListen: () {
+        final options = io.OptionBuilder()
+            .setTransports(<String>['websocket'])
+            .setPath(AppEnv.ordersSocketPath)
+            .setAuth(<String, String>{'token': 'Bearer $accessToken'})
+            .enableForceNew()
+            .enableReconnection()
+            .disableAutoConnect()
+            .build();
+        final connectedSocket = io.io(AppEnv.ordersSocketBaseUrl, options);
+        socket = connectedSocket;
+        connectedSocket
+          ..onConnect((_) {
+            debugPrint(
+              'Delivery socket connected: ${AppEnv.ordersSocketBaseUrl}',
+            );
+          })
+          ..onConnectError((error) {
+            debugPrint('Delivery socket connection error: $error');
+          })
+          ..onError((error) {
+            debugPrint('Delivery socket error: $error');
+          })
+          ..onDisconnect((reason) {
+            debugPrint('Delivery socket disconnected: $reason');
+          })
+          ..on('order.assigned', handleEvent)
+          ..on('order.updated', handleEvent)
+          ..on('orders.updated', handleEvent)
+          ..connect();
+      },
+      onCancel: disconnect,
+    );
+
+    return controller.stream;
+  }
 
   @override
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId}) async {

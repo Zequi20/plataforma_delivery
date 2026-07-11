@@ -6,6 +6,9 @@ import 'package:y4pido_repartidor/core/location/device_location_service.dart';
 import 'package:y4pido_repartidor/features/auth/data/repositories/fake_auth_repository.dart';
 import 'package:y4pido_repartidor/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:y4pido_repartidor/features/deliveries/data/repositories/fake_deliveries_repository.dart';
+import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_location.dart';
+import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task.dart';
+import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task_status.dart';
 import 'package:y4pido_repartidor/features/deliveries/presentation/viewmodels/courier_dashboard_viewmodel.dart';
 
 class _FakeDeviceLocationService implements DeviceLocationService {
@@ -26,15 +29,16 @@ void main() {
   testWidgets('login shows dashboard and notifications preview', (
     WidgetTester tester,
   ) async {
+    final deliveriesRepository = FakeDeliveriesRepository(
+      artificialDelay: Duration.zero,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(
             const FakeAuthRepository(artificialDelay: Duration.zero),
           ),
-          deliveriesRepositoryProvider.overrideWithValue(
-            FakeDeliveriesRepository(artificialDelay: Duration.zero),
-          ),
+          deliveriesRepositoryProvider.overrideWithValue(deliveriesRepository),
           deviceLocationServiceProvider.overrideWithValue(
             const _FakeDeviceLocationService(),
           ),
@@ -59,6 +63,24 @@ void main() {
     expect(find.text('Portal repartidor'), findsOneWidget);
     expect(find.textContaining('Hola, Courier'), findsOneWidget);
     expect(find.textContaining('Pizza Norte'), findsOneWidget);
+
+    deliveriesRepository.emitDeliveryUpdate(
+      const DeliveryTask(
+        id: 'o_5000',
+        code: '#5000',
+        status: DeliveryTaskStatus.assigned,
+        merchantName: 'Comercio Stream',
+        customerName: 'Cliente Stream',
+        pickup: DeliveryLocation(address: 'Av. Streaming 123'),
+        dropoff: DeliveryLocation(address: 'Destino 456'),
+        itemsCount: 1,
+        currency: 'PYG',
+        version: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Comercio Stream'), findsOneWidget);
 
     tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
     await tester.pumpAndSettle();
