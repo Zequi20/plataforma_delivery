@@ -22,24 +22,6 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   @override
-  Future<DeliveryTask> acceptDelivery({
-    required String orderId,
-    int? expectedVersion,
-  }) async {
-    await Future<void>.delayed(_artificialDelay);
-    final delivery = _find(orderId);
-    if (!delivery.isAvailable) {
-      throw const DeliveriesException('El pedido ya no esta disponible.');
-    }
-    final accepted = delivery.copyWith(
-      status: DeliveryTaskStatus.headingToMerchant,
-      version: (delivery.version ?? 0) + 1,
-    );
-    _replace(accepted);
-    return accepted;
-  }
-
-  @override
   Future<DeliveryTask> updateDeliveryStatus({
     required String orderId,
     required DeliveryTaskStatus status,
@@ -65,9 +47,6 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   CourierDashboardSnapshot _snapshot() {
-    final available = _deliveries
-        .where((delivery) => delivery.isAvailable)
-        .toList(growable: false);
     final assigned = _deliveries
         .where((delivery) => delivery.isActive)
         .toList(growable: false);
@@ -93,7 +72,6 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         activeMinutes: 186,
         currentZone: 'Centro',
       ),
-      availableDeliveries: available,
       assignedDeliveries: assigned,
       completedDeliveries: completed,
       cancelledDeliveries: cancelled,
@@ -152,7 +130,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
       DeliveryTask(
         id: 'o_4102',
         code: '#4102',
-        status: DeliveryTaskStatus.available,
+        status: DeliveryTaskStatus.assigned,
         merchantName: 'Mercado San Jose',
         customerName: 'Diego Amarilla',
         pickup: const DeliveryLocation(
@@ -180,7 +158,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
       DeliveryTask(
         id: 'o_4103',
         code: '#4103',
-        status: DeliveryTaskStatus.available,
+        status: DeliveryTaskStatus.pickedUp,
         merchantName: 'Farmacia Central',
         customerName: 'Ana Caballero',
         pickup: const DeliveryLocation(

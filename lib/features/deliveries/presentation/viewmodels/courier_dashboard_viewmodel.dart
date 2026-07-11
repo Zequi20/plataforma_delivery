@@ -97,35 +97,6 @@ class CourierDashboardViewModel extends AsyncNotifier<CourierDashboardState> {
     }
   }
 
-  Future<void> acceptDelivery(DeliveryTask delivery) async {
-    final current = state.asData?.value;
-    if (current == null) return;
-
-    state = AsyncData(
-      current.copyWith(isUpdating: true, clearError: true, clearNotice: true),
-    );
-    try {
-      await ref
-          .read(deliveriesRepositoryProvider)
-          .acceptDelivery(
-            orderId: delivery.id,
-            expectedVersion: delivery.version,
-          );
-      final snapshot = await _loadSnapshot();
-      state = AsyncData(
-        current.copyWith(
-          snapshot: snapshot,
-          isUpdating: false,
-          noticeMessage: 'Entrega ${delivery.code} aceptada.',
-        ),
-      );
-    } catch (error) {
-      state = AsyncData(
-        current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
-      );
-    }
-  }
-
   Future<void> advanceDelivery(DeliveryTask delivery) async {
     final nextStatus = _nextStatusFor(delivery.status);
     if (nextStatus == null) return;
@@ -227,7 +198,6 @@ extension on CourierDashboardSnapshot {
   CourierDashboardSnapshot copyWithShiftOnline(bool isOnline) {
     return CourierDashboardSnapshot(
       shift: shift.copyWith(isOnline: isOnline),
-      availableDeliveries: availableDeliveries,
       assignedDeliveries: assignedDeliveries,
       completedDeliveries: completedDeliveries,
       cancelledDeliveries: cancelledDeliveries,

@@ -28,10 +28,10 @@ enum _CourierSection {
     icon: Icons.space_dashboard_outlined,
     selectedIcon: Icons.space_dashboard,
   ),
-  available(
-    label: 'Disponibles',
-    icon: Icons.assignment_outlined,
-    selectedIcon: Icons.assignment,
+  notifications(
+    label: 'Notificaciones',
+    icon: Icons.notifications_outlined,
+    selectedIcon: Icons.notifications,
   ),
   earnings(
     label: 'Ganancias',
@@ -138,10 +138,7 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
       case 0:
         return _HomeTab(state: state, onOpenDetails: _showDeliveryDetails);
       case 1:
-        return _AvailableDeliveriesTab(
-          state: state,
-          onOpenDetails: _showDeliveryDetails,
-        );
+        return _NotificationsTab(state: state);
       case 2:
         return _EarningsTab(state: state, onOpenDetails: _showDeliveryDetails);
       case 3:
@@ -248,8 +245,7 @@ enum _DeliveryListFilter {
       case _DeliveryListFilter.all:
         return true;
       case _DeliveryListFilter.assigned:
-        return delivery.status == DeliveryTaskStatus.available ||
-            delivery.status == DeliveryTaskStatus.assigned;
+        return delivery.status == DeliveryTaskStatus.assigned;
       case _DeliveryListFilter.onWay:
         return delivery.status == DeliveryTaskStatus.headingToMerchant ||
             delivery.status == DeliveryTaskStatus.pickedUp ||
@@ -392,7 +388,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
   List<DeliveryTask> _allDeliveries(CourierDashboardSnapshot snapshot) {
     return <DeliveryTask>[
       ...snapshot.assignedDeliveries,
-      ...snapshot.availableDeliveries,
       ...snapshot.completedDeliveries,
       ...snapshot.cancelledDeliveries,
     ];
@@ -586,9 +581,9 @@ class _ExpandedCourierSummary extends StatelessWidget {
                       value: snapshot.assignedDeliveries.length.toString(),
                     ),
                     _SummaryMetricData(
-                      icon: Icons.assignment_outlined,
-                      label: 'Disponibles',
-                      value: snapshot.availableDeliveries.length.toString(),
+                      icon: Icons.task_alt_outlined,
+                      label: 'Entregadas',
+                      value: snapshot.completedDeliveries.length.toString(),
                     ),
                     _SummaryMetricData(
                       icon: Icons.payments_outlined,
@@ -661,8 +656,8 @@ class _CompactCourierSummary extends StatelessWidget {
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _CompactSummaryMetric(
-                        label: 'Disp.',
-                        value: snapshot.availableDeliveries.length.toString(),
+                        label: 'Entregadas',
+                        value: snapshot.completedDeliveries.length.toString(),
                       ),
                       if (showEarnings) ...[
                         const SizedBox(width: AppSpacing.sm),
@@ -808,10 +803,10 @@ class _CompactSummaryMetric extends StatelessWidget {
 }
 
 double _pendingDistance(CourierDashboardSnapshot snapshot) {
-  return <DeliveryTask>[
-    ...snapshot.assignedDeliveries,
-    ...snapshot.availableDeliveries,
-  ].fold<double>(0, (total, delivery) => total + (delivery.distanceKm ?? 0));
+  return snapshot.assignedDeliveries.fold<double>(
+    0,
+    (total, delivery) => total + (delivery.distanceKm ?? 0),
+  );
 }
 
 double _lerpDouble(double start, double end, double progress) {
@@ -953,40 +948,139 @@ class _DeliveryListHeader extends StatelessWidget {
   }
 }
 
-class _AvailableDeliveriesTab extends StatelessWidget {
-  const _AvailableDeliveriesTab({
-    required this.state,
-    required this.onOpenDetails,
-  });
+class _NotificationsTab extends StatelessWidget {
+  const _NotificationsTab({required this.state});
 
   final CourierDashboardState state;
-  final ValueChanged<DeliveryTask> onOpenDetails;
 
   @override
   Widget build(BuildContext context) {
-    final deliveries = state.snapshot.availableDeliveries;
+    final assignments = state.snapshot.assignedDeliveries;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
-    if (deliveries.isEmpty) {
-      return const _EmptyListPage(
-        icon: Icons.assignment_turned_in_outlined,
-        title: 'Sin entregas disponibles',
-        subtitle: 'Las nuevas asignaciones apareceran aqui.',
-      );
-    }
-
-    return ListView.separated(
+    return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: AppInsets.listPage,
-      itemBuilder: (context, index) {
-        final delivery = deliveries[index];
-        return DeliveryTaskCard(
-          key: ValueKey('available_delivery_${delivery.id}'),
-          delivery: delivery,
-          onOpenDetails: () => onOpenDetails(delivery),
-        );
-      },
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemCount: deliveries.length,
+      children: [
+        Text('Notificaciones', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Aquí recibirás novedades sobre tus entregas asignadas.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Container(
+          padding: AppInsets.card,
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(AppRadii.medium),
+            border: Border.all(color: scheme.primary.withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.science_outlined, color: scheme.primary),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Vista preliminar', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'La recepción en tiempo real se habilitará cuando la integración con FCM esté disponible.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xl),
+        Text('Asignaciones recientes', style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.md),
+        if (assignments.isEmpty)
+          const _InlineEmptyState(
+            icon: Icons.notifications_none_outlined,
+            title: 'Sin notificaciones',
+            subtitle: 'Los avisos de nuevas asignaciones aparecerán aquí.',
+          )
+        else
+          for (final delivery in assignments) ...[
+            _AssignmentNotificationCard(delivery: delivery),
+            const SizedBox(height: AppSpacing.md),
+          ],
+      ],
+    );
+  }
+}
+
+class _AssignmentNotificationCard extends StatelessWidget {
+  const _AssignmentNotificationCard({required this.delivery});
+
+  final DeliveryTask delivery;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: AppInsets.card,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              backgroundColor: scheme.primaryContainer,
+              foregroundColor: scheme.primary,
+              child: const Icon(Icons.local_shipping_outlined),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Nueva entrega asignada',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    '${delivery.code} · ${delivery.merchantName}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Retiro en ${delivery.pickup.address}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1272,10 +1366,6 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
                       final notifier = ref.read(
                         courierDashboardViewModelProvider.notifier,
                       );
-                      if (action.acceptsDelivery) {
-                        notifier.acceptDelivery(delivery);
-                        return;
-                      }
                       notifier.advanceDelivery(delivery);
                     },
               style: FilledButton.styleFrom(
@@ -1634,25 +1724,22 @@ class _DeliverySheetAction {
     required this.leadingLabel,
     required this.nextStepLabel,
     required this.buttonLabel,
-    required this.acceptsDelivery,
     required this.isEnabled,
   });
 
   final String leadingLabel;
   final String nextStepLabel;
   final String buttonLabel;
-  final bool acceptsDelivery;
   final bool isEnabled;
 
   static _DeliverySheetAction forStatus(DeliveryTaskStatus status) {
     switch (status) {
       case DeliveryTaskStatus.available:
         return const _DeliverySheetAction(
-          leadingLabel: 'Próximo paso',
-          nextStepLabel: 'Aceptar entrega',
-          buttonLabel: 'Aceptar entrega',
-          acceptsDelivery: true,
-          isEnabled: true,
+          leadingLabel: 'Estado',
+          nextStepLabel: 'Pendiente de asignación',
+          buttonLabel: 'Sin asignar',
+          isEnabled: false,
         );
       case DeliveryTaskStatus.assigned:
       case DeliveryTaskStatus.headingToMerchant:
@@ -1660,7 +1747,6 @@ class _DeliverySheetAction {
           leadingLabel: 'Próximo paso',
           nextStepLabel: 'Retiro en comercio',
           buttonLabel: 'Marcar como retirado',
-          acceptsDelivery: false,
           isEnabled: true,
         );
       case DeliveryTaskStatus.pickedUp:
@@ -1668,7 +1754,6 @@ class _DeliverySheetAction {
           leadingLabel: 'Próximo paso',
           nextStepLabel: 'Salir hacia el cliente',
           buttonLabel: 'Iniciar entrega',
-          acceptsDelivery: false,
           isEnabled: true,
         );
       case DeliveryTaskStatus.headingToCustomer:
@@ -1676,7 +1761,6 @@ class _DeliverySheetAction {
           leadingLabel: 'Próximo paso',
           nextStepLabel: 'Confirmación del cliente',
           buttonLabel: 'Confirmar entrega',
-          acceptsDelivery: false,
           isEnabled: true,
         );
       case DeliveryTaskStatus.delivered:
@@ -1684,7 +1768,6 @@ class _DeliverySheetAction {
           leadingLabel: 'Estado',
           nextStepLabel: 'Entrega completada',
           buttonLabel: 'Entregada',
-          acceptsDelivery: false,
           isEnabled: false,
         );
       case DeliveryTaskStatus.cancelled:
@@ -1692,7 +1775,6 @@ class _DeliverySheetAction {
           leadingLabel: 'Estado',
           nextStepLabel: 'Entrega cancelada',
           buttonLabel: 'Cancelada',
-          acceptsDelivery: false,
           isEnabled: false,
         );
     }
@@ -1703,7 +1785,6 @@ DeliveryTask? _findDelivery(CourierDashboardSnapshot? snapshot, String id) {
   if (snapshot == null) return null;
   for (final delivery in <DeliveryTask>[
     ...snapshot.assignedDeliveries,
-    ...snapshot.availableDeliveries,
     ...snapshot.completedDeliveries,
     ...snapshot.cancelledDeliveries,
   ]) {
@@ -1854,30 +1935,6 @@ class _ErrorPage extends StatelessWidget {
             label: const Text('Reintentar'),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _EmptyListPage extends StatelessWidget {
-  const _EmptyListPage({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: AppInsets.listPage,
-      children: [
-        const SizedBox(height: 100),
-        _InlineEmptyState(icon: icon, title: title, subtitle: subtitle),
       ],
     );
   }

@@ -23,7 +23,7 @@ class _FakeDeviceLocationService implements DeviceLocationService {
 }
 
 void main() {
-  testWidgets('login shows courier dashboard and accepts delivery', (
+  testWidgets('login shows dashboard and notifications preview', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -60,22 +60,15 @@ void main() {
     expect(find.textContaining('Hola, Courier'), findsOneWidget);
     expect(find.textContaining('Pizza Norte'), findsOneWidget);
 
-    final availableDelivery = find.byKey(const ValueKey('delivery_o_4102'));
-    await tester.scrollUntilVisible(
-      availableDelivery,
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(availableDelivery, findsOneWidget);
-    await tester.tap(availableDelivery);
+    tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
     await tester.pumpAndSettle();
 
-    expect(find.text('Aceptar entrega'), findsWidgets);
-    await tester.tap(
-      find.byKey(const ValueKey('delivery_detail_primary_action')),
-    );
+    expect(find.text('Disponibles'), findsNothing);
+    await tester.tap(find.text('Notificaciones'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Entrega #4102 aceptada.'), findsAtLeastNWidgets(1));
+    expect(find.text('Vista preliminar'), findsOneWidget);
+    expect(find.textContaining('integración con FCM'), findsOneWidget);
+    expect(find.text('Nueva entrega asignada'), findsWidgets);
   });
 }

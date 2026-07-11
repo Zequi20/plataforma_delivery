@@ -37,9 +37,6 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
         response.data,
       ).map(_mapDeliveryTask).whereType<DeliveryTask>().toList(growable: false);
 
-      final available = tasks
-          .where((delivery) => delivery.isAvailable)
-          .toList(growable: false);
       final assigned = tasks
           .where((delivery) => delivery.isActive)
           .toList(growable: false);
@@ -52,7 +49,6 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
 
       return CourierDashboardSnapshot(
         shift: _mapShift(response.data, completed: completed),
-        availableDeliveries: available,
         assignedDeliveries: assigned,
         completedDeliveries: completed,
         cancelledDeliveries: cancelled,
@@ -61,39 +57,6 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       throw DeliveriesException(_resolveNetworkError(error));
     } catch (_) {
       throw const DeliveriesException('No se pudieron cargar las entregas.');
-    }
-  }
-
-  @override
-  Future<DeliveryTask> acceptDelivery({
-    required String orderId,
-    int? expectedVersion,
-  }) async {
-    try {
-      final payload = <String, Object?>{};
-      if (expectedVersion != null) {
-        payload['expectedVersion'] = expectedVersion;
-      }
-      final response = await _dio.post<Object?>(
-        '$ordersBaseUrl/orders/$orderId/assign',
-        data: payload,
-        options: Options(
-          headers: const {
-            'Accept': apiAcceptHeader,
-            'Content-Type': apiJsonMediaType,
-          },
-        ),
-      );
-      final task = _mapDeliveryTask(_extractObject(response.data));
-      if (task != null) return task;
-
-      return updateDeliveryStatus(
-        orderId: orderId,
-        status: DeliveryTaskStatus.headingToMerchant,
-        expectedVersion: expectedVersion,
-      );
-    } on DioException catch (error) {
-      throw DeliveriesException(_resolveNetworkError(error));
     }
   }
 

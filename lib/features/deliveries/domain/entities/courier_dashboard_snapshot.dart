@@ -7,14 +7,12 @@ import 'delivery_task.dart';
 class CourierDashboardSnapshot {
   const CourierDashboardSnapshot({
     required this.shift,
-    required this.availableDeliveries,
     required this.assignedDeliveries,
     required this.completedDeliveries,
     this.cancelledDeliveries = const <DeliveryTask>[],
   });
 
   final CourierShift shift;
-  final List<DeliveryTask> availableDeliveries;
   final List<DeliveryTask> assignedDeliveries;
   final List<DeliveryTask> completedDeliveries;
   final List<DeliveryTask> cancelledDeliveries;
@@ -25,6 +23,4 @@ class CourierDashboardSnapshot {
     }
     return null;
   }
-
-  int get availableCount => availableDeliveries.length;
 }

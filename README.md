@@ -6,7 +6,7 @@ Incluye:
 
 - Login dedicado al rol `courier`.
 - Dashboard de turno con disponibilidad, entregas activas y metricas del dia.
-- Lista de pedidos disponibles con accion de aceptar.
+- Centro preliminar de notificaciones para avisos de entregas asignadas.
 - Avance de estados de entrega: retiro, salida al cliente y entrega.
 - Captura de ubicacion con `geolocator`.
 - Repositorio API preparado para `auth-svc` y `orders-svc`.
