@@ -86,12 +86,13 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
       appBar: AppBar(
         title: const Text('Portal repartidor'),
         actions: [
-          IconButton(
-            tooltip: 'Actualizar',
-            onPressed: () {
-              ref.read(courierDashboardViewModelProvider.notifier).refresh();
+          _NotificationsPreviewButton(
+            dashboard: dashboard,
+            onViewAll: () {
+              setState(
+                () => _selectedIndex = _CourierSection.notifications.index,
+              );
             },
-            icon: const Icon(Icons.refresh_outlined),
           ),
           IconButton(
             tooltip: 'Cerrar sesion',
@@ -155,6 +156,192 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
       builder: (context) => _DeliveryDetailsSheet(initialDelivery: delivery),
     );
   }
+}
+
+class _NotificationsPreviewButton extends StatelessWidget {
+  const _NotificationsPreviewButton({
+    required this.dashboard,
+    required this.onViewAll,
+  });
+
+  final AsyncValue<CourierDashboardState> dashboard;
+  final VoidCallback onViewAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final assignments = dashboard.valueOrNull == null
+        ? const <DeliveryTask>[]
+        : _recentAssignments(dashboard.valueOrNull!.snapshot);
+
+    return PopupMenuButton<_NotificationsPreviewAction>(
+      key: const ValueKey('notifications_preview_button'),
+      tooltip: 'Últimas notificaciones',
+      icon: Badge(
+        isLabelVisible: assignments.isNotEmpty,
+        label: Text('${assignments.length}'),
+        child: const Icon(Icons.notifications_outlined),
+      ),
+      constraints: const BoxConstraints(minWidth: 300, maxWidth: 360),
+      onSelected: (action) {
+        if (action == _NotificationsPreviewAction.viewAll) onViewAll();
+      },
+      itemBuilder: (context) => <PopupMenuEntry<_NotificationsPreviewAction>>[
+        const PopupMenuItem<_NotificationsPreviewAction>(
+          enabled: false,
+          child: _NotificationsPreviewHeader(),
+        ),
+        const PopupMenuDivider(),
+        if (dashboard.isLoading)
+          const PopupMenuItem<_NotificationsPreviewAction>(
+            enabled: false,
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (dashboard.hasError)
+          const PopupMenuItem<_NotificationsPreviewAction>(
+            enabled: false,
+            child: _NotificationsPreviewMessage(
+              icon: Icons.error_outline,
+              message: 'No se pudieron cargar las notificaciones.',
+            ),
+          )
+        else if (assignments.isEmpty)
+          const PopupMenuItem<_NotificationsPreviewAction>(
+            enabled: false,
+            child: _NotificationsPreviewMessage(
+              icon: Icons.notifications_none_outlined,
+              message: 'No tienes notificaciones recientes.',
+            ),
+          )
+        else
+          for (final delivery in assignments)
+            PopupMenuItem<_NotificationsPreviewAction>(
+              enabled: false,
+              child: _NotificationsPreviewItem(delivery: delivery),
+            ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<_NotificationsPreviewAction>(
+          value: _NotificationsPreviewAction.viewAll,
+          child: Center(child: Text('Ver todas')),
+        ),
+      ],
+    );
+  }
+}
+
+enum _NotificationsPreviewAction { viewAll }
+
+class _NotificationsPreviewHeader extends StatelessWidget {
+  const _NotificationsPreviewHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'Últimas notificaciones',
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+  }
+}
+
+class _NotificationsPreviewMessage extends StatelessWidget {
+  const _NotificationsPreviewMessage({
+    required this.icon,
+    required this.message,
+  });
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      child: Row(
+        children: [
+          Icon(icon, color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: Text(message)),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationsPreviewItem extends StatelessWidget {
+  const _NotificationsPreviewItem({required this.delivery});
+
+  final DeliveryTask delivery;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: scheme.primaryContainer,
+            foregroundColor: scheme.primary,
+            child: const Icon(Icons.local_shipping_outlined, size: 19),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Nueva entrega asignada',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '${delivery.code} · ${delivery.merchantName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall,
+                ),
+                if (delivery.createdAt != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    _relativeNotificationTime(delivery.createdAt!),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<DeliveryTask> _recentAssignments(CourierDashboardSnapshot snapshot) {
+  final assignments = snapshot.assignedDeliveries.toList(growable: false)
+    ..sort((a, b) {
+      final aDate = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bDate = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bDate.compareTo(aDate);
+    });
+  return assignments.take(5).toList(growable: false);
+}
+
+String _relativeNotificationTime(DateTime date) {
+  final difference = DateTime.now().difference(date);
+  if (difference.isNegative || difference.inMinutes < 1) return 'Ahora';
+  if (difference.inMinutes < 60) return 'Hace ${difference.inMinutes} min';
+  if (difference.inHours < 24) return 'Hace ${difference.inHours} h';
+  return 'Hace ${difference.inDays} d';
 }
 
 class _CourierNavigationDrawer extends StatelessWidget {

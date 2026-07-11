@@ -82,13 +82,22 @@ void main() {
 
     expect(find.textContaining('Comercio Stream'), findsOneWidget);
 
-    tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
+    expect(find.byIcon(Icons.refresh_outlined), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('notifications_preview_button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Últimas notificaciones'), findsOneWidget);
+    expect(find.text('Nueva entrega asignada'), findsWidgets);
+    expect(find.text('#5000 · Comercio Stream'), findsOneWidget);
+    expect(find.text('Ver todas'), findsOneWidget);
+
+    await tester.tap(find.text('Ver todas'));
     await tester.pumpAndSettle();
 
     expect(find.text('Disponibles'), findsNothing);
-    await tester.tap(find.text('Notificaciones'));
-    await tester.pumpAndSettle();
-
+    expect(find.text('Notificaciones'), findsOneWidget);
     expect(find.text('Vista preliminar'), findsOneWidget);
     expect(find.textContaining('integración con FCM'), findsOneWidget);
     expect(find.text('Nueva entrega asignada'), findsWidgets);
