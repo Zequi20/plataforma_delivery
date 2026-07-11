@@ -434,13 +434,11 @@ enum _DeliveryListFilter {
       case _DeliveryListFilter.assigned:
         return delivery.status == DeliveryTaskStatus.assigned;
       case _DeliveryListFilter.onWay:
-        return delivery.status == DeliveryTaskStatus.headingToMerchant ||
-            delivery.status == DeliveryTaskStatus.pickedUp ||
-            delivery.status == DeliveryTaskStatus.headingToCustomer;
+        return delivery.status == DeliveryTaskStatus.pickedUp;
       case _DeliveryListFilter.delivered:
         return delivery.status == DeliveryTaskStatus.delivered;
       case _DeliveryListFilter.cancelled:
-        return delivery.status == DeliveryTaskStatus.cancelled;
+        return delivery.status == DeliveryTaskStatus.canceled;
     }
   }
 }
@@ -1740,12 +1738,7 @@ class _TimelineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = const <String>[
-      'Asignado',
-      'Retirado',
-      'En camino',
-      'Entregado',
-    ];
+    final steps = const <String>['Asignado', 'En camino', 'Entregado'];
     final progressIndex = _timelineProgressIndex(status);
     final currentIndex = _timelineCurrentIndex(status);
 
@@ -1921,29 +1914,28 @@ class _DeliverySheetAction {
 
   static _DeliverySheetAction forStatus(DeliveryTaskStatus status) {
     switch (status) {
-      case DeliveryTaskStatus.available:
+      case DeliveryTaskStatus.placed:
         return const _DeliverySheetAction(
           leadingLabel: 'Estado',
-          nextStepLabel: 'Pendiente de asignación',
+          nextStepLabel: 'Pedido realizado',
+          buttonLabel: 'Sin asignar',
+          isEnabled: false,
+        );
+      case DeliveryTaskStatus.confirmed:
+        return const _DeliverySheetAction(
+          leadingLabel: 'Estado',
+          nextStepLabel: 'Pedido confirmado',
           buttonLabel: 'Sin asignar',
           isEnabled: false,
         );
       case DeliveryTaskStatus.assigned:
-      case DeliveryTaskStatus.headingToMerchant:
         return const _DeliverySheetAction(
           leadingLabel: 'Próximo paso',
-          nextStepLabel: 'Retiro en comercio',
-          buttonLabel: 'Marcar como retirado',
-          isEnabled: true,
-        );
-      case DeliveryTaskStatus.pickedUp:
-        return const _DeliverySheetAction(
-          leadingLabel: 'Próximo paso',
-          nextStepLabel: 'Salir hacia el cliente',
+          nextStepLabel: 'Retirar e iniciar el recorrido',
           buttonLabel: 'Iniciar entrega',
           isEnabled: true,
         );
-      case DeliveryTaskStatus.headingToCustomer:
+      case DeliveryTaskStatus.pickedUp:
         return const _DeliverySheetAction(
           leadingLabel: 'Próximo paso',
           nextStepLabel: 'Confirmación del cliente',
@@ -1957,7 +1949,7 @@ class _DeliverySheetAction {
           buttonLabel: 'Entregada',
           isEnabled: false,
         );
-      case DeliveryTaskStatus.cancelled:
+      case DeliveryTaskStatus.canceled:
         return const _DeliverySheetAction(
           leadingLabel: 'Estado',
           nextStepLabel: 'Entrega cancelada',
@@ -1982,36 +1974,32 @@ DeliveryTask? _findDelivery(CourierDashboardSnapshot? snapshot, String id) {
 
 int _timelineProgressIndex(DeliveryTaskStatus status) {
   switch (status) {
-    case DeliveryTaskStatus.available:
+    case DeliveryTaskStatus.placed:
+    case DeliveryTaskStatus.confirmed:
       return -1;
     case DeliveryTaskStatus.assigned:
-    case DeliveryTaskStatus.headingToMerchant:
       return 0;
     case DeliveryTaskStatus.pickedUp:
       return 1;
-    case DeliveryTaskStatus.headingToCustomer:
-      return 2;
     case DeliveryTaskStatus.delivered:
-      return 3;
-    case DeliveryTaskStatus.cancelled:
+      return 2;
+    case DeliveryTaskStatus.canceled:
       return -1;
   }
 }
 
 int _timelineCurrentIndex(DeliveryTaskStatus status) {
   switch (status) {
-    case DeliveryTaskStatus.available:
+    case DeliveryTaskStatus.placed:
+    case DeliveryTaskStatus.confirmed:
       return 0;
     case DeliveryTaskStatus.assigned:
-    case DeliveryTaskStatus.headingToMerchant:
-      return 1;
+      return 0;
     case DeliveryTaskStatus.pickedUp:
-      return 2;
-    case DeliveryTaskStatus.headingToCustomer:
-      return 3;
+      return 1;
     case DeliveryTaskStatus.delivered:
-      return 3;
-    case DeliveryTaskStatus.cancelled:
+      return 2;
+    case DeliveryTaskStatus.canceled:
       return -1;
   }
 }

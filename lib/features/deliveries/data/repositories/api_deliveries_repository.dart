@@ -7,6 +7,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../../core/config/app_env.dart';
 import '../../../../core/network/problem_details.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
@@ -111,7 +112,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
           .where((delivery) => delivery.isDone)
           .toList(growable: false);
       final cancelled = tasks
-          .where((delivery) => delivery.status == DeliveryTaskStatus.cancelled)
+          .where((delivery) => delivery.status == DeliveryTaskStatus.canceled)
           .toList(growable: false);
 
       return CourierDashboardSnapshot(
@@ -134,7 +135,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
     int? expectedVersion,
   }) async {
     try {
-      final payload = <String, Object?>{'status': status.apiValue};
+      final payload = <String, Object?>{'toStatus': status.apiValue};
       if (expectedVersion != null) {
         payload['expectedVersion'] = expectedVersion;
       }
@@ -155,6 +156,33 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
         );
       }
       return task;
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  @override
+  Future<void> updateCourierLocation({
+    required String orderId,
+    required CourierLocationSample location,
+  }) async {
+    try {
+      await _dio.put<Object?>(
+        '$ordersBaseUrl/orders/$orderId/courier-location',
+        data: <String, Object?>{
+          'latitude': location.latitude,
+          'longitude': location.longitude,
+          if (location.accuracyMeters != null)
+            'accuracyMeters': location.accuracyMeters,
+          'capturedAt': location.capturedAt.toUtc().toIso8601String(),
+        },
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
     } on DioException catch (error) {
       throw DeliveriesException(_resolveNetworkError(error));
     }

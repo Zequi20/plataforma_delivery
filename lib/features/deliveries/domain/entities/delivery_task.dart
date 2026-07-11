@@ -41,7 +41,7 @@ class DeliveryTask {
   final int? version;
   final String? notes;
 
-  bool get isAvailable => status == DeliveryTaskStatus.available;
+  bool get isAvailable => status == DeliveryTaskStatus.confirmed;
   bool get isActive => status.isActive;
   bool get isDone => status == DeliveryTaskStatus.delivered;
 

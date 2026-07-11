@@ -27,16 +27,15 @@ class DeliveryStatusChip extends StatelessWidget {
 
   _StatusColors _colorsFor(ColorScheme scheme) {
     switch (status) {
-      case DeliveryTaskStatus.available:
+      case DeliveryTaskStatus.placed:
+      case DeliveryTaskStatus.confirmed:
         return _StatusColors(
           background: scheme.secondaryContainer,
           foreground: scheme.onSecondaryContainer,
           border: scheme.secondary.withValues(alpha: 0.22),
         );
       case DeliveryTaskStatus.assigned:
-      case DeliveryTaskStatus.headingToMerchant:
       case DeliveryTaskStatus.pickedUp:
-      case DeliveryTaskStatus.headingToCustomer:
         return _StatusColors(
           background: scheme.primaryContainer,
           foreground: scheme.onPrimaryContainer,
@@ -48,7 +47,7 @@ class DeliveryStatusChip extends StatelessWidget {
           foreground: scheme.onTertiaryContainer,
           border: scheme.tertiary.withValues(alpha: 0.22),
         );
-      case DeliveryTaskStatus.cancelled:
+      case DeliveryTaskStatus.canceled:
         return _StatusColors(
           background: scheme.errorContainer,
           foreground: scheme.onErrorContainer,

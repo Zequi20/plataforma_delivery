@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
@@ -18,6 +19,8 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   final StreamController<DeliveryTask> _updates =
       StreamController<DeliveryTask>.broadcast();
   bool _isOnline = true;
+  String? lastLocationOrderId;
+  CourierLocationSample? lastLocation;
 
   @override
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId}) async {
@@ -52,6 +55,17 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   @override
+  Future<void> updateCourierLocation({
+    required String orderId,
+    required CourierLocationSample location,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    _find(orderId);
+    lastLocationOrderId = orderId;
+    lastLocation = location;
+  }
+
+  @override
   Future<void> setAvailability({
     required bool isOnline,
     String? courierId,
@@ -68,7 +82,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         .where((delivery) => delivery.isDone)
         .toList(growable: false);
     final cancelled = _deliveries
-        .where((delivery) => delivery.status == DeliveryTaskStatus.cancelled)
+        .where((delivery) => delivery.status == DeliveryTaskStatus.canceled)
         .toList(growable: false);
     final earnings = completed.fold<double>(
       0,
@@ -114,7 +128,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
       DeliveryTask(
         id: 'o_4101',
         code: '#4101',
-        status: DeliveryTaskStatus.headingToMerchant,
+        status: DeliveryTaskStatus.assigned,
         merchantName: 'Pizza Norte',
         customerName: 'Lucia Benitez',
         pickup: const DeliveryLocation(
@@ -215,7 +229,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
       DeliveryTask(
         id: 'o_4097',
         code: '#4097',
-        status: DeliveryTaskStatus.cancelled,
+        status: DeliveryTaskStatus.canceled,
         merchantName: 'Heladeria Las Palmas',
         customerName: 'Sofia Duarte',
         pickup: const DeliveryLocation(address: 'San Martin 890'),

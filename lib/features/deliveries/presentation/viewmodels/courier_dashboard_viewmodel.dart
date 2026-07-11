@@ -8,6 +8,7 @@ import '../../../../core/network/dio_provider.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/repositories/api_deliveries_repository.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../../domain/repositories/deliveries_repository.dart';
@@ -59,7 +60,12 @@ class CourierDashboardState {
 
 class CourierDashboardViewModel
     extends AutoDisposeAsyncNotifier<CourierDashboardState> {
+  static const Duration _locationSharingInterval = Duration(seconds: 15);
+
   StreamSubscription<DeliveryTask>? _deliveryUpdatesSubscription;
+  Timer? _locationSharingTimer;
+  String? _locationSharingOrderId;
+  bool _isPublishingLocation = false;
 
   @override
   Future<CourierDashboardState> build() async {
@@ -73,6 +79,12 @@ class CourierDashboardViewModel
           .watchDeliveryUpdates(accessToken: accessToken)
           .listen(
             (delivery) {
+              if (delivery.status == DeliveryTaskStatus.pickedUp) {
+                _startLocationSharing(delivery.id);
+              } else if (delivery.status == DeliveryTaskStatus.delivered ||
+                  delivery.status == DeliveryTaskStatus.canceled) {
+                _stopLocationSharing(delivery.id);
+              }
               final current = state.asData?.value;
               if (current == null) {
                 pendingUpdates.add(delivery);
@@ -91,12 +103,14 @@ class CourierDashboardViewModel
     }
     ref.onDispose(() {
       _deliveryUpdatesSubscription?.cancel();
+      _locationSharingTimer?.cancel();
     });
 
     var snapshot = await _loadSnapshot();
     for (final delivery in pendingUpdates) {
       snapshot = snapshot.withDelivery(delivery);
     }
+    _syncLocationSharing(snapshot);
     return CourierDashboardState(snapshot: snapshot);
   }
 
@@ -104,6 +118,7 @@ class CourierDashboardViewModel
     state = const AsyncLoading<CourierDashboardState>();
     state = await AsyncValue.guard(() async {
       final snapshot = await _loadSnapshot();
+      _syncLocationSharing(snapshot);
       return CourierDashboardState(snapshot: snapshot);
     });
   }
@@ -146,21 +161,45 @@ class CourierDashboardViewModel
       current.copyWith(isUpdating: true, clearError: true, clearNotice: true),
     );
     try {
-      final updated = await ref
-          .read(deliveriesRepositoryProvider)
-          .updateDeliveryStatus(
-            orderId: delivery.id,
-            status: nextStatus,
-            expectedVersion: delivery.version,
-          );
+      final repository = ref.read(deliveriesRepositoryProvider);
+      final DeliveryTask updated;
+      DeviceLocationResult? sharedLocation;
+      if (nextStatus == DeliveryTaskStatus.pickedUp) {
+        sharedLocation = await ref
+            .read(deviceLocationServiceProvider)
+            .getCurrentLocation();
+        await repository.updateCourierLocation(
+          orderId: delivery.id,
+          location: CourierLocationSample(
+            latitude: sharedLocation.latitude,
+            longitude: sharedLocation.longitude,
+            accuracyMeters: sharedLocation.accuracyMeters,
+            capturedAt: sharedLocation.capturedAt,
+          ),
+        );
+      }
+      updated = await repository.updateDeliveryStatus(
+        orderId: delivery.id,
+        status: nextStatus,
+        expectedVersion: delivery.version,
+      );
       final latest = state.asData?.value ?? current;
       state = AsyncData(
         latest.copyWith(
           snapshot: latest.snapshot.withDelivery(updated),
+          lastLocation: sharedLocation,
           isUpdating: false,
-          noticeMessage: 'Entrega ${delivery.code}: ${nextStatus.label}.',
+          noticeMessage: nextStatus == DeliveryTaskStatus.pickedUp
+              ? 'Entrega ${delivery.code}: en camino y compartiendo ubicacion.'
+              : 'Entrega ${delivery.code}: ${nextStatus.label}.',
         ),
       );
+      if (nextStatus == DeliveryTaskStatus.pickedUp) {
+        _startLocationSharing(delivery.id);
+      } else if (nextStatus == DeliveryTaskStatus.delivered ||
+          nextStatus == DeliveryTaskStatus.canceled) {
+        _stopLocationSharing(delivery.id);
+      }
     } catch (error) {
       state = AsyncData(
         current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
@@ -199,6 +238,68 @@ class CourierDashboardViewModel
     state = AsyncData(current.copyWith(clearError: true, clearNotice: true));
   }
 
+  void _startLocationSharing(String orderId) {
+    if (_locationSharingOrderId == orderId &&
+        _locationSharingTimer?.isActive == true) {
+      return;
+    }
+    _locationSharingTimer?.cancel();
+    _locationSharingOrderId = orderId;
+    _locationSharingTimer = Timer.periodic(
+      _locationSharingInterval,
+      (_) => _publishLocationInBackground(orderId),
+    );
+  }
+
+  void _syncLocationSharing(CourierDashboardSnapshot snapshot) {
+    final activeTrip = snapshot.assignedDeliveries
+        .where((delivery) => delivery.status == DeliveryTaskStatus.pickedUp)
+        .firstOrNull;
+    if (activeTrip != null) {
+      _startLocationSharing(activeTrip.id);
+      return;
+    }
+    _locationSharingTimer?.cancel();
+    _locationSharingTimer = null;
+    _locationSharingOrderId = null;
+  }
+
+  void _stopLocationSharing(String orderId) {
+    if (_locationSharingOrderId != orderId) return;
+    _locationSharingTimer?.cancel();
+    _locationSharingTimer = null;
+    _locationSharingOrderId = null;
+  }
+
+  Future<void> _publishLocationInBackground(String orderId) async {
+    if (_locationSharingOrderId != orderId || _isPublishingLocation) return;
+    _isPublishingLocation = true;
+    try {
+      final location = await ref
+          .read(deviceLocationServiceProvider)
+          .getCurrentLocation();
+      await ref
+          .read(deliveriesRepositoryProvider)
+          .updateCourierLocation(
+            orderId: orderId,
+            location: CourierLocationSample(
+              latitude: location.latitude,
+              longitude: location.longitude,
+              accuracyMeters: location.accuracyMeters,
+              capturedAt: location.capturedAt,
+            ),
+          );
+      final current = state.asData?.value;
+      if (current != null && _locationSharingOrderId == orderId) {
+        state = AsyncData(current.copyWith(lastLocation: location));
+      }
+    } catch (error) {
+      debugPrint('Courier location update failed: ${_messageFor(error)}');
+    } finally {
+      _isPublishingLocation = false;
+    }
+  }
+
   Future<CourierDashboardSnapshot> _loadSnapshot() {
     return ref
         .read(deliveriesRepositoryProvider)
@@ -212,15 +313,13 @@ class CourierDashboardViewModel
   DeliveryTaskStatus? _nextStatusFor(DeliveryTaskStatus status) {
     switch (status) {
       case DeliveryTaskStatus.assigned:
-      case DeliveryTaskStatus.headingToMerchant:
         return DeliveryTaskStatus.pickedUp;
       case DeliveryTaskStatus.pickedUp:
-        return DeliveryTaskStatus.headingToCustomer;
-      case DeliveryTaskStatus.headingToCustomer:
         return DeliveryTaskStatus.delivered;
-      case DeliveryTaskStatus.available:
+      case DeliveryTaskStatus.placed:
+      case DeliveryTaskStatus.confirmed:
       case DeliveryTaskStatus.delivered:
-      case DeliveryTaskStatus.cancelled:
+      case DeliveryTaskStatus.canceled:
         return null;
     }
   }
@@ -268,7 +367,7 @@ extension on CourierDashboardSnapshot {
       assigned.insert(0, delivery);
     } else if (delivery.isDone) {
       completed.insert(0, delivery);
-    } else if (delivery.status == DeliveryTaskStatus.cancelled) {
+    } else if (delivery.status == DeliveryTaskStatus.canceled) {
       cancelled.insert(0, delivery);
     }
 

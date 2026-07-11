@@ -1,4 +1,5 @@
 import '../entities/courier_dashboard_snapshot.dart';
+import '../entities/courier_location_sample.dart';
 import '../entities/delivery_task.dart';
 import '../entities/delivery_task_status.dart';
 
@@ -11,6 +12,11 @@ abstract class DeliveriesRepository {
     required String orderId,
     required DeliveryTaskStatus status,
     int? expectedVersion,
+  });
+
+  Future<void> updateCourierLocation({
+    required String orderId,
+    required CourierLocationSample location,
   });
 
   Future<void> setAvailability({required bool isOnline, String? courierId});
