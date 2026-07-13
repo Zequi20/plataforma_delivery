@@ -23,6 +23,12 @@ flutter run --dart-define-from-file=.env
 
 En Android Emulator usa `10.0.2.2` para apuntar al host.
 
+Para generar el APK release con estas mismas URLs:
+
+```bash
+flutter build apk --release --dart-define-from-file=.env
+```
+
 ## Comandos utiles
 
 ```bash

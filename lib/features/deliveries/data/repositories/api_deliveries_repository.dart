@@ -45,6 +45,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       currentSocket
         ..off('order.assigned', handleEvent)
         ..off('order.updated', handleEvent)
+        ..off('order.price_confirmed', handleEvent)
         ..off('orders.updated', handleEvent)
         ..dispose();
       socket = null;
@@ -79,6 +80,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
           })
           ..on('order.assigned', handleEvent)
           ..on('order.updated', handleEvent)
+          ..on('order.price_confirmed', handleEvent)
           ..on('orders.updated', handleEvent)
           ..connect();
       },
@@ -153,6 +155,38 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       if (task == null) {
         throw const DeliveriesException(
           'No se pudo leer el pedido actualizado.',
+        );
+      }
+      return task;
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  @override
+  Future<DeliveryTask> confirmCustomPrice({
+    required String orderId,
+    required double total,
+    required int expectedVersion,
+  }) async {
+    try {
+      final response = await _dio.patch<Object?>(
+        '$ordersBaseUrl/orders/$orderId/price',
+        data: <String, Object?>{
+          'total': total,
+          'expectedVersion': expectedVersion,
+        },
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+      final task = _mapDeliveryTask(_extractObject(response.data));
+      if (task == null) {
+        throw const DeliveriesException(
+          'No se pudo leer el precio confirmado.',
         );
       }
       return task;
@@ -257,12 +291,19 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
 
     final merchant = _asMap(json['merchant']);
     final customer = _asMap(json['customer']);
+    final customRequest = _asMap(json['customRequest']);
+    final customOrigin = _asMap(customRequest?['origin']);
+    final customDestination = _asMap(customRequest?['destination']);
+    final isCustom =
+        _readString(json, const ['orderType'])?.toUpperCase() == 'CUSTOM';
     final pickupLocation =
+        customOrigin ??
         _asMap(json['pickup']) ??
         _asMap(json['pickupLocation']) ??
         _asMap(merchant?['address']) ??
         merchant;
     final dropoffLocation =
+        customDestination ??
         _asMap(json['dropoff']) ??
         _asMap(json['dropoffLocation']) ??
         _asMap(json['deliveryLocation']) ??
@@ -277,6 +318,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
         _readString(json, const ['status', 'orderStatus', 'deliveryStatus']),
       ),
       merchantName:
+          _readString(customOrigin, const ['label']) ??
           _readString(json, const ['merchantName', 'commerceName']) ??
           _readString(merchant, const ['name', 'merchantName']) ??
           'Comercio',
@@ -293,7 +335,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       ),
       itemsCount:
           _readInt(json, const ['itemsCount', 'itemCount', 'totalItems']) ??
-          _readItems(json).length,
+          (isCustom ? 1 : _readItems(json).length),
       currency: _readString(json, const ['currency']) ?? 'PYG',
       distanceKm: _readDouble(json, const ['distanceKm', 'distance']),
       earningsAmount: _readDouble(json, const [
@@ -314,6 +356,14 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       ]),
       version: _readInt(json, const ['version']),
       notes: _readString(json, const ['notes', 'deliveryNotes']),
+      isCustom: isCustom,
+      productDescription: _readString(customRequest, const [
+        'productDescription',
+      ]),
+      contactPhone: _readString(customRequest, const ['contactPhone']),
+      estimatedDeliveryCost: _readDouble(json, const ['estimatedDeliveryCost']),
+      finalTotal: _readDouble(json, const ['total', 'totalAmount']),
+      priceStatus: _readString(json, const ['priceStatus']) ?? 'CONFIRMED',
     );
   }
 

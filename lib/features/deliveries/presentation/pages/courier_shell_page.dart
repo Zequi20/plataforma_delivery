@@ -1488,6 +1488,10 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
         _findDelivery(state?.snapshot, initialDelivery.id) ?? initialDelivery;
     final action = _DeliverySheetAction.forStatus(delivery.status);
     final isBusy = state?.isUpdating ?? false;
+    final requiresPriceConfirmation =
+        delivery.isCustom &&
+        delivery.status == DeliveryTaskStatus.assigned &&
+        !delivery.isPriceConfirmed;
     final height = MediaQuery.sizeOf(context).height * 0.88;
 
     return SizedBox(
@@ -1515,6 +1519,15 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               _CurrentStatusCard(delivery: delivery, action: action),
+              if (delivery.isCustom) ...[
+                const SizedBox(height: AppSpacing.md),
+                _CustomDeliveryCard(
+                  delivery: delivery,
+                  isBusy: isBusy,
+                  onConfirmPrice: () =>
+                      _showPriceDialog(context, ref, delivery),
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
               _RouteDetailsCard(delivery: delivery),
               const SizedBox(height: AppSpacing.md),
@@ -1534,7 +1547,9 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
               Text(action.leadingLabel, style: theme.textTheme.titleSmall),
               const SizedBox(height: 2),
               Text(
-                action.nextStepLabel,
+                requiresPriceConfirmation
+                    ? 'Confirma el precio antes del retiro'
+                    : action.nextStepLabel,
                 style: theme.textTheme.bodySmall,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1545,7 +1560,8 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 190),
             child: FilledButton(
               key: const ValueKey('delivery_detail_primary_action'),
-              onPressed: !action.isEnabled || isBusy
+              onPressed:
+                  !action.isEnabled || isBusy || requiresPriceConfirmation
                   ? null
                   : () {
                       final notifier = ref.read(
@@ -1569,6 +1585,145 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
                     ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPriceDialog(
+    BuildContext context,
+    WidgetRef ref,
+    DeliveryTask delivery,
+  ) async {
+    final controller = TextEditingController(
+      text: delivery.finalTotal?.toStringAsFixed(0) ?? '',
+    );
+    final formKey = GlobalKey<FormState>();
+    final total = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirmar precio final'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            key: const ValueKey('custom_delivery_final_price'),
+            controller: controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Precio total (${delivery.currency})',
+              helperText: 'Incluye el producto y los cargos acordados.',
+            ),
+            validator: (value) {
+              final parsed = double.tryParse(
+                (value ?? '').replaceAll(',', '.'),
+              );
+              if (parsed == null || parsed <= 0) {
+                return 'Ingresa un importe válido.';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm_custom_delivery_price'),
+            onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              Navigator.of(
+                dialogContext,
+              ).pop(double.parse(controller.text.replaceAll(',', '.')));
+            },
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (total == null || !context.mounted) return;
+    await ref
+        .read(courierDashboardViewModelProvider.notifier)
+        .confirmCustomPrice(delivery, total);
+  }
+}
+
+class _CustomDeliveryCard extends StatelessWidget {
+  const _CustomDeliveryCard({
+    required this.delivery,
+    required this.isBusy,
+    required this.onConfirmPrice,
+  });
+
+  final DeliveryTask delivery;
+  final bool isBusy;
+  final VoidCallback onConfirmPrice;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final estimate = delivery.estimatedDeliveryCost;
+    final finalTotal = delivery.finalTotal;
+    return Card(
+      child: Padding(
+        padding: AppInsets.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.edit_note_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text('Pedido libre', style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              delivery.productDescription ?? 'Sin descripción del producto.',
+              style: theme.textTheme.bodyLarge,
+            ),
+            if (delivery.contactPhone != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Contacto: ${delivery.contactPhone}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+            if (estimate != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Delivery estimado: ${_formatMoney(estimate, delivery.currency)}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              delivery.isPriceConfirmed && finalTotal != null
+                  ? 'Precio confirmado: ${_formatMoney(finalTotal, delivery.currency)}'
+                  : 'Precio final pendiente de confirmación',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: delivery.isPriceConfirmed
+                    ? theme.colorScheme.tertiary
+                    : theme.colorScheme.primary,
+              ),
+            ),
+            if (!delivery.isPriceConfirmed &&
+                delivery.status == DeliveryTaskStatus.assigned) ...[
+              const SizedBox(height: AppSpacing.md),
+              FilledButton.icon(
+                key: const ValueKey('open_custom_delivery_price_dialog'),
+                onPressed: isBusy ? null : onConfirmPrice,
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Confirmar precio'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1632,7 +1787,7 @@ class _RouteDetailsCard extends StatelessWidget {
             _RoutePoint(
               icon: Icons.storefront_outlined,
               title: delivery.merchantName,
-              role: 'Comercio',
+              role: delivery.isCustom ? 'Origen externo' : 'Comercio',
               location: delivery.pickup,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1846,8 +2001,12 @@ class _OrderSummaryCard extends StatelessWidget {
               runSpacing: AppSpacing.sm,
               children: [
                 AppIconLabelPill(
-                  icon: Icons.inventory_2_outlined,
-                  label: '${delivery.itemsCount} items',
+                  icon: delivery.isCustom
+                      ? Icons.edit_note_outlined
+                      : Icons.inventory_2_outlined,
+                  label: delivery.isCustom
+                      ? 'Pedido libre'
+                      : '${delivery.itemsCount} items',
                 ),
                 if (delivery.distanceKm != null)
                   AppIconLabelPill(

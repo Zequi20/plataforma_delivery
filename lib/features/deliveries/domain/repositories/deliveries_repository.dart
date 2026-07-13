@@ -14,6 +14,12 @@ abstract class DeliveriesRepository {
     int? expectedVersion,
   });
 
+  Future<DeliveryTask> confirmCustomPrice({
+    required String orderId,
+    required double total,
+    required int expectedVersion,
+  });
+
   Future<void> updateCourierLocation({
     required String orderId,
     required CourierLocationSample location,

@@ -142,7 +142,9 @@ class DeliveryTaskCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${delivery.itemsCount} items',
+                      delivery.isCustom
+                          ? 'Pedido libre'
+                          : '${delivery.itemsCount} items',
                       style: theme.textTheme.titleSmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -276,8 +278,12 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
                     Row(
                       children: [
                         _CompactDeliveryMeta(
-                          icon: Icons.inventory_2_outlined,
-                          label: '${delivery.itemsCount} items',
+                          icon: delivery.isCustom
+                              ? Icons.edit_note_outlined
+                              : Icons.inventory_2_outlined,
+                          label: delivery.isCustom
+                              ? 'Pedido libre'
+                              : '${delivery.itemsCount} items',
                         ),
                         if (secondaryMeta != null) ...[
                           const SizedBox(width: AppSpacing.sm),

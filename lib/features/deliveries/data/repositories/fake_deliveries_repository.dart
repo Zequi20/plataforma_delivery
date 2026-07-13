@@ -55,6 +55,33 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   @override
+  Future<DeliveryTask> confirmCustomPrice({
+    required String orderId,
+    required double total,
+    required int expectedVersion,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    final delivery = _find(orderId);
+    if (!delivery.isCustom || delivery.status != DeliveryTaskStatus.assigned) {
+      throw const DeliveriesException(
+        'El precio solo puede confirmarse para un pedido libre asignado.',
+      );
+    }
+    if ((delivery.version ?? 0) != expectedVersion) {
+      throw const DeliveriesException(
+        'El pedido cambió. Actualiza e intenta nuevamente.',
+      );
+    }
+    final updated = delivery.copyWith(
+      finalTotal: total,
+      priceStatus: 'CONFIRMED',
+      version: (delivery.version ?? 0) + 1,
+    );
+    _replace(updated);
+    return updated;
+  }
+
+  @override
   Future<void> updateCourierLocation({
     required String orderId,
     required CourierLocationSample location,
@@ -125,6 +152,36 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   static List<DeliveryTask> _seedDeliveries() {
     final now = DateTime.now();
     return <DeliveryTask>[
+      DeliveryTask(
+        id: 'o_4200',
+        code: '#4200',
+        status: DeliveryTaskStatus.assigned,
+        merchantName: 'Negocio externo X',
+        customerName: 'Cliente pedido libre',
+        pickup: const DeliveryLocation(
+          label: 'Origen',
+          address: 'Av. España 123',
+          latitude: -25.2822,
+          longitude: -57.6351,
+        ),
+        dropoff: const DeliveryLocation(
+          label: 'Entrega',
+          address: 'Tte. Fariña 456',
+          latitude: -25.29,
+          longitude: -57.62,
+        ),
+        itemsCount: 1,
+        currency: 'PYG',
+        version: 0,
+        isCustom: true,
+        productDescription:
+            'Una estufa negra; consultar antes si cambia la marca.',
+        contactPhone: '+595981123456',
+        estimatedDeliveryCost: 12000,
+        priceStatus: 'PENDING',
+        createdAt: now.subtract(const Duration(minutes: 3)),
+        notes: 'Si no hay color negro, consultar.',
+      ),
       DeliveryTask(
         id: 'o_4101',
         code: '#4101',

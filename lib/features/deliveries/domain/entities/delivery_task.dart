@@ -22,6 +22,12 @@ class DeliveryTask {
     this.estimatedDropoffAt,
     this.version,
     this.notes,
+    this.isCustom = false,
+    this.productDescription,
+    this.contactPhone,
+    this.estimatedDeliveryCost,
+    this.finalTotal,
+    this.priceStatus = 'CONFIRMED',
   });
 
   final String id;
@@ -40,10 +46,17 @@ class DeliveryTask {
   final DateTime? estimatedDropoffAt;
   final int? version;
   final String? notes;
+  final bool isCustom;
+  final String? productDescription;
+  final String? contactPhone;
+  final double? estimatedDeliveryCost;
+  final double? finalTotal;
+  final String priceStatus;
 
   bool get isAvailable => status == DeliveryTaskStatus.confirmed;
   bool get isActive => status.isActive;
   bool get isDone => status == DeliveryTaskStatus.delivered;
+  bool get isPriceConfirmed => priceStatus.toUpperCase() == 'CONFIRMED';
 
   DeliveryTask copyWith({
     String? id,
@@ -62,6 +75,12 @@ class DeliveryTask {
     DateTime? estimatedDropoffAt,
     int? version,
     String? notes,
+    bool? isCustom,
+    String? productDescription,
+    String? contactPhone,
+    double? estimatedDeliveryCost,
+    double? finalTotal,
+    String? priceStatus,
   }) {
     return DeliveryTask(
       id: id ?? this.id,
@@ -80,6 +99,13 @@ class DeliveryTask {
       estimatedDropoffAt: estimatedDropoffAt ?? this.estimatedDropoffAt,
       version: version ?? this.version,
       notes: notes ?? this.notes,
+      isCustom: isCustom ?? this.isCustom,
+      productDescription: productDescription ?? this.productDescription,
+      contactPhone: contactPhone ?? this.contactPhone,
+      estimatedDeliveryCost:
+          estimatedDeliveryCost ?? this.estimatedDeliveryCost,
+      finalTotal: finalTotal ?? this.finalTotal,
+      priceStatus: priceStatus ?? this.priceStatus,
     );
   }
 }

@@ -157,6 +157,18 @@ class CourierDashboardViewModel
     final current = state.asData?.value;
     if (current == null) return;
 
+    if (delivery.isCustom &&
+        nextStatus == DeliveryTaskStatus.pickedUp &&
+        !delivery.isPriceConfirmed) {
+      state = AsyncData(
+        current.copyWith(
+          errorMessage: 'Confirma el precio final antes de retirar el pedido.',
+          clearNotice: true,
+        ),
+      );
+      return;
+    }
+
     state = AsyncData(
       current.copyWith(isUpdating: true, clearError: true, clearNotice: true),
     );
@@ -204,6 +216,47 @@ class CourierDashboardViewModel
       state = AsyncData(
         current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
       );
+    }
+  }
+
+  Future<bool> confirmCustomPrice(DeliveryTask delivery, double total) async {
+    final current = state.asData?.value;
+    if (current == null) return false;
+    final version = delivery.version;
+    if (version == null) {
+      state = AsyncData(
+        current.copyWith(
+          errorMessage: 'Actualiza el pedido e intenta nuevamente.',
+        ),
+      );
+      return false;
+    }
+
+    state = AsyncData(
+      current.copyWith(isUpdating: true, clearError: true, clearNotice: true),
+    );
+    try {
+      final updated = await ref
+          .read(deliveriesRepositoryProvider)
+          .confirmCustomPrice(
+            orderId: delivery.id,
+            total: total,
+            expectedVersion: version,
+          );
+      final latest = state.asData?.value ?? current;
+      state = AsyncData(
+        latest.copyWith(
+          snapshot: latest.snapshot.withDelivery(updated),
+          isUpdating: false,
+          noticeMessage: 'Precio final confirmado.',
+        ),
+      );
+      return true;
+    } catch (error) {
+      state = AsyncData(
+        current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+      );
+      return false;
     }
   }
 
@@ -422,6 +475,14 @@ extension on CourierDashboardSnapshot {
       estimatedDropoffAt:
           incoming.estimatedDropoffAt ?? existing.estimatedDropoffAt,
       notes: incoming.notes ?? existing.notes,
+      isCustom: incoming.isCustom || existing.isCustom,
+      productDescription:
+          incoming.productDescription ?? existing.productDescription,
+      contactPhone: incoming.contactPhone ?? existing.contactPhone,
+      estimatedDeliveryCost:
+          incoming.estimatedDeliveryCost ?? existing.estimatedDeliveryCost,
+      finalTotal: incoming.finalTotal ?? existing.finalTotal,
+      priceStatus: incoming.priceStatus,
     );
   }
 }
