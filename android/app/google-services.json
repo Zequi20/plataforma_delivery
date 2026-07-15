@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "471911788283",
+    "project_id": "app-pedidos-16d48",
+    "storage_bucket": "app-pedidos-16d48.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:471911788283:android:f86b02f383fdb655deca5e",
+        "android_client_info": {
+          "package_name": "com.app.pepdidos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBMPJTwuGqx5jEnH89UMgqzL45E6ZX91Y0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:471911788283:android:234a933101edd071deca5e",
+        "android_client_info": {
+          "package_name": "com.y4pido.repartidor"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBMPJTwuGqx5jEnH89UMgqzL45E6ZX91Y0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

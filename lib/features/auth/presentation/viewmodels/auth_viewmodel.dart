@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
@@ -8,6 +10,7 @@ import '../../data/repositories/api_auth_repository.dart';
 import '../../domain/entities/app_role.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../../notifications/data/notification_device_service.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return ApiAuthRepository(dio: ref.read(dioProvider));
@@ -87,6 +90,11 @@ class AuthViewModel extends Notifier<AuthState> {
         isSubmitting: false,
         clearError: true,
       );
+      unawaited(
+        ref
+            .read(notificationDeviceServiceProvider)
+            .registerForSession(session.accessToken),
+      );
     } catch (error) {
       final resolvedError = _resolveLoginError(error);
       if (error is DioException) {
@@ -99,6 +107,12 @@ class AuthViewModel extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    final accessToken = state.accessToken;
+    if (accessToken != null) {
+      await ref
+          .read(notificationDeviceServiceProvider)
+          .unregisterForSession(accessToken);
+    }
     await ref.read(authRepositoryProvider).logout();
     state = const AuthState();
   }

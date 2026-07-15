@@ -6,6 +6,7 @@ import '../features/auth/domain/entities/app_role.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../features/deliveries/presentation/pages/courier_shell_page.dart';
+import '../features/notifications/data/notification_device_service.dart';
 
 class Y4PidoRepartidorApp extends StatelessWidget {
   const Y4PidoRepartidorApp({super.key});
@@ -317,6 +318,26 @@ class AuthGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(foregroundNotificationProvider, (previous, next) {
+      next.whenData((message) {
+        final title = message.notification?.title ?? message.data['title'];
+        final body = message.notification?.body ?? message.data['body'];
+        if (title == null && body == null) return;
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          messenger
+            ?..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text([title, body].whereType<String>().join('\n')),
+              ),
+            );
+        });
+      });
+    });
+
     final authState = ref.watch(authViewModelProvider);
     final user = authState.user;
 

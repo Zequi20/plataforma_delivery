@@ -1,4 +1,4 @@
-package com.example.y4pido_repartidor
+package com.y4pido.repartidor
 
 import io.flutter.embedding.android.FlutterActivity
 
