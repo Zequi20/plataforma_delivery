@@ -6,6 +6,7 @@ import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/entities/delivery_update.dart';
 import '../../domain/repositories/deliveries_repository.dart';
 
 class FakeDeliveriesRepository implements DeliveriesRepository {
@@ -16,8 +17,8 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
 
   final Duration _artificialDelay;
   final List<DeliveryTask> _deliveries;
-  final StreamController<DeliveryTask> _updates =
-      StreamController<DeliveryTask>.broadcast();
+  final StreamController<DeliveryUpdate> _updates =
+      StreamController<DeliveryUpdate>.broadcast();
   bool _isOnline = true;
   String? lastLocationOrderId;
   CourierLocationSample? lastLocation;
@@ -29,13 +30,16 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   @override
-  Stream<DeliveryTask> watchDeliveryUpdates({required String accessToken}) {
+  Stream<DeliveryUpdate> watchDeliveryUpdates({required String accessToken}) {
     return _updates.stream;
   }
 
-  void emitDeliveryUpdate(DeliveryTask delivery) {
+  void emitDeliveryUpdate(
+    DeliveryTask delivery, {
+    DeliveryUpdateKind kind = DeliveryUpdateKind.updated,
+  }) {
     _replace(delivery);
-    _updates.add(delivery);
+    _updates.add(DeliveryUpdate(delivery: delivery, kind: kind));
   }
 
   @override

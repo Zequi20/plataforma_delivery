@@ -9,6 +9,7 @@ import 'package:y4pido_repartidor/features/deliveries/data/repositories/fake_del
 import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_location.dart';
 import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task.dart';
 import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task_status.dart';
+import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_update.dart';
 import 'package:y4pido_repartidor/features/deliveries/presentation/viewmodels/courier_dashboard_viewmodel.dart';
 import 'package:y4pido_repartidor/features/notifications/domain/entities/app_notification.dart';
 import 'package:y4pido_repartidor/features/notifications/presentation/viewmodels/notification_center_viewmodel.dart';
@@ -84,11 +85,21 @@ void main() {
         currency: 'PYG',
         version: 1,
       ),
+      kind: DeliveryUpdateKind.assigned,
     );
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Comercio Stream'), findsOneWidget);
-    expect(container.read(notificationCenterProvider), isEmpty);
+    expect(container.read(notificationCenterProvider), hasLength(1));
+    expect(
+      container.read(notificationCenterProvider).single.title,
+      'Nuevo pedido asignado',
+    );
+    expect(
+      container.read(notificationCenterProvider).single.body,
+      '#5000 · Comercio Stream',
+    );
+    container.read(notificationCenterProvider.notifier).clear();
 
     final now = DateTime.now();
     for (var index = 0; index < 7; index++) {

@@ -28,6 +28,23 @@ void main() {
     expect(notification.isRead, isFalse);
   });
 
+  test('deduplicates courier assignment messages by order', () {
+    final notification = appNotificationFromRemoteMessage(
+      const RemoteMessage(
+        messageId: 'fcm-message-id',
+        data: <String, dynamic>{
+          'template': 'order.assigned.courier',
+          'orderId': '4500',
+          'title': 'Nuevo pedido asignado',
+          'body': 'Se te asignó un pedido.',
+        },
+      ),
+    );
+
+    expect(notification, isNotNull);
+    expect(notification!.id, 'order.assigned.courier:4500');
+  });
+
   test('keeps all notifications ordered and deduplicated', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

@@ -1,6 +1,7 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../domain/entities/app_notification.dart';
+import '../domain/notification_identity.dart';
 
 AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
   final title =
@@ -12,11 +13,22 @@ AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
   if (title == null && body == null) return null;
 
   final receivedAt = (message.sentTime ?? DateTime.now()).toLocal();
+  final source =
+      _readText(message.data['template']) ??
+      _readText(message.data['source']) ??
+      _readText(message.data['type']);
+  final orderId =
+      _readText(message.data['orderId']) ?? _readText(message.data['order_id']);
+  final assignmentId =
+      isCourierAssignmentNotification(source) && orderId != null
+      ? courierAssignmentNotificationId(orderId)
+      : null;
   final explicitId =
-      _readText(message.messageId) ??
       _readText(message.data['notificationId']) ??
       _readText(message.data['notification_id']) ??
-      _readText(message.data['id']);
+      _readText(message.data['id']) ??
+      assignmentId ??
+      _readText(message.messageId);
   final resolvedTitle = title ?? 'Nueva notificación';
   final resolvedBody = body ?? '';
 
@@ -27,10 +39,7 @@ AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
     title: resolvedTitle,
     body: resolvedBody,
     receivedAt: receivedAt,
-    source:
-        _readText(message.data['template']) ??
-        _readText(message.data['source']) ??
-        _readText(message.data['type']),
+    source: source,
   );
 }
 

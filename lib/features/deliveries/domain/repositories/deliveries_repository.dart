@@ -2,11 +2,12 @@ import '../entities/courier_dashboard_snapshot.dart';
 import '../entities/courier_location_sample.dart';
 import '../entities/delivery_task.dart';
 import '../entities/delivery_task_status.dart';
+import '../entities/delivery_update.dart';
 
 abstract class DeliveriesRepository {
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId});
 
-  Stream<DeliveryTask> watchDeliveryUpdates({required String accessToken});
+  Stream<DeliveryUpdate> watchDeliveryUpdates({required String accessToken});
 
   Future<DeliveryTask> updateDeliveryStatus({
     required String orderId,

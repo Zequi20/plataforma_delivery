@@ -12,6 +12,7 @@ import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/entities/delivery_update.dart';
 import '../../domain/repositories/deliveries_repository.dart';
 
 class ApiDeliveriesRepository implements DeliveriesRepository {
@@ -26,32 +27,44 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
   final String authBaseUrl;
 
   @override
-  Stream<DeliveryTask> watchDeliveryUpdates({required String accessToken}) {
-    late final StreamController<DeliveryTask> controller;
+  Stream<DeliveryUpdate> watchDeliveryUpdates({required String accessToken}) {
+    late final StreamController<DeliveryUpdate> controller;
     io.Socket? socket;
 
-    void handleEvent(Object? payload) {
+    void handleEvent(Object? payload, DeliveryUpdateKind kind) {
       final root = _asMap(payload);
       final snapshot = _asMap(root?['snapshot']);
       final task = _mapDeliveryTask(snapshot?['order'] ?? root);
       if (task != null && !controller.isClosed) {
-        controller.add(task);
+        controller.add(DeliveryUpdate(delivery: task, kind: kind));
       }
+    }
+
+    void handleAssigned(Object? payload) {
+      handleEvent(payload, DeliveryUpdateKind.assigned);
+    }
+
+    void handleUpdated(Object? payload) {
+      handleEvent(payload, DeliveryUpdateKind.updated);
+    }
+
+    void handlePriceConfirmed(Object? payload) {
+      handleEvent(payload, DeliveryUpdateKind.priceConfirmed);
     }
 
     void disconnect() {
       final currentSocket = socket;
       if (currentSocket == null) return;
       currentSocket
-        ..off('order.assigned', handleEvent)
-        ..off('order.updated', handleEvent)
-        ..off('order.price_confirmed', handleEvent)
-        ..off('orders.updated', handleEvent)
+        ..off('order.assigned', handleAssigned)
+        ..off('order.updated', handleUpdated)
+        ..off('order.price_confirmed', handlePriceConfirmed)
+        ..off('orders.updated', handleUpdated)
         ..dispose();
       socket = null;
     }
 
-    controller = StreamController<DeliveryTask>(
+    controller = StreamController<DeliveryUpdate>(
       onListen: () {
         final options = io.OptionBuilder()
             .setTransports(<String>['websocket'])
@@ -78,10 +91,10 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
           ..onDisconnect((reason) {
             debugPrint('Delivery socket disconnected: $reason');
           })
-          ..on('order.assigned', handleEvent)
-          ..on('order.updated', handleEvent)
-          ..on('order.price_confirmed', handleEvent)
-          ..on('orders.updated', handleEvent)
+          ..on('order.assigned', handleAssigned)
+          ..on('order.updated', handleUpdated)
+          ..on('order.price_confirmed', handlePriceConfirmed)
+          ..on('orders.updated', handleUpdated)
           ..connect();
       },
       onCancel: disconnect,

@@ -6,11 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/location/device_location_service.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../notifications/domain/entities/app_notification.dart';
+import '../../../notifications/domain/notification_identity.dart';
+import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 import '../../data/repositories/api_deliveries_repository.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/entities/delivery_update.dart';
 import '../../domain/repositories/deliveries_repository.dart';
 
 final deliveriesRepositoryProvider = Provider<DeliveriesRepository>((ref) {
@@ -62,14 +66,14 @@ class CourierDashboardViewModel
     extends AutoDisposeAsyncNotifier<CourierDashboardState> {
   static const Duration _locationSharingInterval = Duration(seconds: 15);
 
-  StreamSubscription<DeliveryTask>? _deliveryUpdatesSubscription;
+  StreamSubscription<DeliveryUpdate>? _deliveryUpdatesSubscription;
   Timer? _locationSharingTimer;
   String? _locationSharingOrderId;
   bool _isPublishingLocation = false;
 
   @override
   Future<CourierDashboardState> build() async {
-    final pendingUpdates = <DeliveryTask>[];
+    final pendingUpdates = <DeliveryUpdate>[];
     final accessToken = ref.watch(
       authViewModelProvider.select((auth) => auth.accessToken),
     );
@@ -78,7 +82,11 @@ class CourierDashboardViewModel
           .read(deliveriesRepositoryProvider)
           .watchDeliveryUpdates(accessToken: accessToken)
           .listen(
-            (delivery) {
+            (update) {
+              final delivery = update.delivery;
+              if (update.kind == DeliveryUpdateKind.assigned) {
+                _addAssignmentNotification(delivery);
+              }
               if (delivery.status == DeliveryTaskStatus.pickedUp) {
                 _startLocationSharing(delivery.id);
               } else if (delivery.status == DeliveryTaskStatus.delivered ||
@@ -87,7 +95,7 @@ class CourierDashboardViewModel
               }
               final current = state.asData?.value;
               if (current == null) {
-                pendingUpdates.add(delivery);
+                pendingUpdates.add(update);
                 return;
               }
               state = AsyncData(
@@ -107,11 +115,25 @@ class CourierDashboardViewModel
     });
 
     var snapshot = await _loadSnapshot();
-    for (final delivery in pendingUpdates) {
-      snapshot = snapshot.withDelivery(delivery);
+    for (final update in pendingUpdates) {
+      snapshot = snapshot.withDelivery(update.delivery);
     }
     _syncLocationSharing(snapshot);
     return CourierDashboardState(snapshot: snapshot);
+  }
+
+  void _addAssignmentNotification(DeliveryTask delivery) {
+    ref
+        .read(notificationCenterProvider.notifier)
+        .add(
+          AppNotification(
+            id: courierAssignmentNotificationId(delivery.id),
+            title: 'Nuevo pedido asignado',
+            body: '${delivery.code} · ${delivery.merchantName}',
+            receivedAt: DateTime.now(),
+            source: courierAssignmentNotificationSource,
+          ),
+        );
   }
 
   Future<void> refresh() async {
