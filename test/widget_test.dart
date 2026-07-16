@@ -28,7 +28,7 @@ class _FakeDeviceLocationService implements DeviceLocationService {
 }
 
 void main() {
-  testWidgets('login shows dashboard and notifications preview', (
+  testWidgets('login shows dashboard and notifications bottom sheet', (
     WidgetTester tester,
   ) async {
     final deliveriesRepository = FakeDeliveriesRepository(
@@ -112,14 +112,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Últimas notificaciones'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Notificaciones'), findsOneWidget);
     expect(find.text('Aviso de entrega 1'), findsOneWidget);
     expect(find.text('Aviso de entrega 5'), findsOneWidget);
     expect(find.text('Aviso de entrega 6'), findsNothing);
-    expect(find.text('Ver todas'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('view_all_notifications_button')),
+      findsOneWidget,
+    );
 
-    await tester.ensureVisible(find.text('Ver todas'));
-    await tester.tap(find.text('Ver todas'));
+    await tester.tap(
+      find.byKey(const ValueKey('view_all_notifications_button')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Disponibles'), findsNothing);

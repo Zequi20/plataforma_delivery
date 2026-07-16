@@ -171,106 +171,164 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
 class _NotificationsPreviewButton extends ConsumerWidget {
   const _NotificationsPreviewButton({required this.onViewAll});
 
+  static const int previewLimit = 5;
+
   final VoidCallback onViewAll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final allNotifications = ref.watch(notificationCenterProvider);
-    final notifications = allNotifications.take(5).toList(growable: false);
-    final unreadCount = allNotifications
-        .where((notification) => !notification.isRead)
-        .length;
+    final unreadCount = ref.watch(
+      notificationCenterProvider.select(
+        (notifications) =>
+            notifications.where((notification) => !notification.isRead).length,
+      ),
+    );
 
-    return PopupMenuButton<_NotificationsPreviewAction>(
+    return IconButton(
       key: const ValueKey('notifications_preview_button'),
-      tooltip: 'Últimas notificaciones',
+      tooltip: 'Notificaciones',
+      onPressed: () => _showPreview(context, ref),
       icon: Badge(
+        key: const ValueKey('notifications_badge'),
         isLabelVisible: unreadCount > 0,
         label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
         child: const Icon(Icons.notifications_outlined),
       ),
-      constraints: const BoxConstraints(minWidth: 300, maxWidth: 360),
-      onOpened: () {
-        ref
-            .read(notificationCenterProvider.notifier)
-            .markAsRead(notifications.map((notification) => notification.id));
+    );
+  }
+
+  Future<void> _showPreview(BuildContext context, WidgetRef ref) async {
+    final visibleIds = ref
+        .read(notificationCenterProvider)
+        .take(previewLimit)
+        .map((notification) => notification.id);
+    ref.read(notificationCenterProvider.notifier).markAsRead(visibleIds);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        return Consumer(
+          builder: (context, ref, _) {
+            final notifications = ref
+                .watch(notificationCenterProvider)
+                .take(previewLimit)
+                .toList(growable: false);
+            return _NotificationPreviewSheet(
+              notifications: notifications,
+              onClose: () => Navigator.of(sheetContext).pop(),
+              onViewAll: () {
+                Navigator.of(sheetContext).pop();
+                onViewAll();
+              },
+            );
+          },
+        );
       },
-      onSelected: (action) {
-        if (action == _NotificationsPreviewAction.viewAll) onViewAll();
-      },
-      itemBuilder: (context) => <PopupMenuEntry<_NotificationsPreviewAction>>[
-        const PopupMenuItem<_NotificationsPreviewAction>(
-          enabled: false,
-          child: _NotificationsPreviewHeader(),
-        ),
-        const PopupMenuDivider(),
-        if (notifications.isEmpty)
-          const PopupMenuItem<_NotificationsPreviewAction>(
-            enabled: false,
-            child: _NotificationsPreviewMessage(
-              icon: Icons.notifications_none_outlined,
-              message: 'No tienes notificaciones recientes.',
-            ),
-          )
-        else
-          for (final notification in notifications)
-            PopupMenuItem<_NotificationsPreviewAction>(
-              enabled: false,
-              child: _NotificationsPreviewItem(notification: notification),
-            ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<_NotificationsPreviewAction>(
-          value: _NotificationsPreviewAction.viewAll,
-          child: Center(child: Text('Ver todas')),
-        ),
-      ],
     );
   }
 }
 
-enum _NotificationsPreviewAction { viewAll }
-
-class _NotificationsPreviewHeader extends StatelessWidget {
-  const _NotificationsPreviewHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      'Últimas notificaciones',
-      style: Theme.of(
-        context,
-      ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-    );
-  }
-}
-
-class _NotificationsPreviewMessage extends StatelessWidget {
-  const _NotificationsPreviewMessage({
-    required this.icon,
-    required this.message,
+class _NotificationPreviewSheet extends StatelessWidget {
+  const _NotificationPreviewSheet({
+    required this.notifications,
+    required this.onClose,
+    required this.onViewAll,
   });
 
-  final IconData icon;
-  final String message;
+  final List<AppNotification> notifications;
+  final VoidCallback onClose;
+  final VoidCallback onViewAll;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      child: Row(
-        children: [
-          Icon(icon, color: scheme.onSurfaceVariant),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(child: Text(message)),
-        ],
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final desiredHeight = notifications.isEmpty
+        ? 250.0
+        : 150.0 + (notifications.length * 96);
+    final height = desiredHeight.clamp(0.0, screenHeight * 0.78).toDouble();
+
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: height,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Notificaciones',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: onClose,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            Divider(color: scheme.outlineVariant),
+            Expanded(
+              child: notifications.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: AppInsets.messageHorizontal,
+                        child: Text(
+                          'Aún no hay notificaciones.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      key: const ValueKey('notification_preview_list'),
+                      itemCount: notifications.length,
+                      separatorBuilder: (_, _) =>
+                          Divider(indent: 76, color: scheme.outlineVariant),
+                      itemBuilder: (context, index) {
+                        final notification = notifications[index];
+                        return _NotificationsPreviewItem(
+                          key: ValueKey(
+                            'notification_preview_item_${notification.id}',
+                          ),
+                          notification: notification,
+                        );
+                      },
+                    ),
+            ),
+            Divider(color: scheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  key: const ValueKey('view_all_notifications_button'),
+                  onPressed: onViewAll,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  iconAlignment: IconAlignment.end,
+                  label: const Text('Ver todas las notificaciones'),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _NotificationsPreviewItem extends StatelessWidget {
-  const _NotificationsPreviewItem({required this.notification});
+  const _NotificationsPreviewItem({super.key, required this.notification});
 
   final AppNotification notification;
 
