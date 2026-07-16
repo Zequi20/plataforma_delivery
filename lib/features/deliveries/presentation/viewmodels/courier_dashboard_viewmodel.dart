@@ -161,8 +161,8 @@ class CourierDashboardViewModel
           snapshot: current.snapshot.copyWithShiftOnline(isOnline),
           isUpdating: false,
           noticeMessage: isOnline
-              ? 'Disponibilidad activada.'
-              : 'Disponibilidad pausada.',
+              ? 'Ya estás disponible para recibir nuevas entregas.'
+              : 'Tu disponibilidad quedó pausada. No recibirás nuevas entregas por ahora.',
         ),
       );
     } catch (error) {
@@ -184,7 +184,8 @@ class CourierDashboardViewModel
         !delivery.isPriceConfirmed) {
       state = AsyncData(
         current.copyWith(
-          errorMessage: 'Confirma el precio final antes de retirar el pedido.',
+          errorMessage:
+              'Primero confirma el precio final para poder retirar este pedido.',
           clearNotice: true,
         ),
       );
@@ -224,8 +225,8 @@ class CourierDashboardViewModel
           lastLocation: sharedLocation,
           isUpdating: false,
           noticeMessage: nextStatus == DeliveryTaskStatus.pickedUp
-              ? 'Entrega ${delivery.code}: en camino y compartiendo ubicacion.'
-              : 'Entrega ${delivery.code}: ${nextStatus.label}.',
+              ? 'La entrega ${delivery.code} ya está en camino. Compartiremos tu ubicación durante el recorrido.'
+              : 'La entrega ${delivery.code} se completó con éxito.',
         ),
       );
       if (nextStatus == DeliveryTaskStatus.pickedUp) {
@@ -248,7 +249,8 @@ class CourierDashboardViewModel
     if (version == null) {
       state = AsyncData(
         current.copyWith(
-          errorMessage: 'Actualiza el pedido e intenta nuevamente.',
+          errorMessage:
+              'Actualiza la lista y vuelve a intentar confirmar el precio.',
         ),
       );
       return false;
@@ -270,7 +272,8 @@ class CourierDashboardViewModel
         latest.copyWith(
           snapshot: latest.snapshot.withDelivery(updated),
           isUpdating: false,
-          noticeMessage: 'Precio final confirmado.',
+          noticeMessage:
+              'El precio final quedó confirmado y el cliente ya puede verlo.',
         ),
       );
       return true;
@@ -297,7 +300,7 @@ class CourierDashboardViewModel
         current.copyWith(
           lastLocation: location,
           isUpdating: false,
-          noticeMessage: 'Ubicacion capturada.',
+          noticeMessage: 'Tu ubicación se actualizó correctamente.',
         ),
       );
     } catch (error) {
@@ -402,7 +405,7 @@ class CourierDashboardViewModel
   String _messageFor(Object error) {
     if (error is DeliveriesException) return error.message;
     if (error is DeviceLocationException) return error.message;
-    return 'No se pudo completar la accion.';
+    return 'No pudimos completar la acción. Intenta nuevamente.';
   }
 }
 

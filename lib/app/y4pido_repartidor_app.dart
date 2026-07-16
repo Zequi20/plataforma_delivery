@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ui/app_tokens.dart';
+import '../core/widgets/app_toast.dart';
 import '../features/auth/domain/entities/app_role.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/viewmodels/auth_viewmodel.dart';
@@ -209,15 +210,9 @@ class Y4PidoRepartidorApp extends StatelessWidget {
           ),
         ),
       ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: colorScheme.inverseSurface,
-        contentTextStyle: textTheme.bodyMedium?.copyWith(
-          color: colorScheme.onInverseSurface,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.medium),
-        ),
+      snackBarTheme: AppToastTheme.build(
+        colorScheme: colorScheme,
+        textTheme: textTheme,
       ),
     );
   }
@@ -338,19 +333,12 @@ class AuthGate extends ConsumerWidget {
 
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
-          final messenger = ScaffoldMessenger.maybeOf(context);
-          messenger
-            ?..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  [
-                    notification.title,
-                    notification.body,
-                  ].where((text) => text.isNotEmpty).join('\n'),
-                ),
-              ),
-            );
+          AppToast.show(
+            context,
+            title: notification.title,
+            message: notification.body,
+            duration: const Duration(seconds: 5),
+          );
         });
       });
     });

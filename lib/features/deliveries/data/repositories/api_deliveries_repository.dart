@@ -525,15 +525,21 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
 
     final statusCode = resolveErrorStatusCode(error, details: problem);
     if (statusCode == null) {
-      return 'No se pudo conectar con el servidor.';
+      return 'No pudimos conectarnos. Revisa tu conexión e intenta nuevamente.';
     }
-    if (statusCode == 401) return 'La sesion expiro. Vuelve a iniciar sesion.';
-    if (statusCode == 403) return 'No tienes permiso para esta accion.';
-    if (statusCode == 404) return 'No se encontro el pedido.';
+    if (statusCode == 401) {
+      return 'Tu sesión venció. Vuelve a iniciar sesión para continuar.';
+    }
+    if (statusCode == 403) {
+      return 'Tu cuenta no tiene permiso para realizar esta acción.';
+    }
+    if (statusCode == 404) return 'No encontramos este pedido.';
     if (statusCode == 409) {
-      return 'El pedido cambio. Actualiza e intenta otra vez.';
+      return 'El pedido cambió recientemente. Actualiza la lista e intenta nuevamente.';
     }
-    if (statusCode >= 500) return 'El servicio de pedidos no responde.';
-    return 'No se pudo completar la accion.';
+    if (statusCode >= 500) {
+      return 'El servicio de pedidos no está disponible por el momento. Intenta más tarde.';
+    }
+    return 'No pudimos completar la acción. Intenta nuevamente.';
   }
 }

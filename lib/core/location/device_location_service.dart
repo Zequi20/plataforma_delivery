@@ -68,12 +68,13 @@ class GeolocatorDeviceLocationService implements DeviceLocationService {
       throw const DeviceLocationException(
         failure: DeviceLocationFailure.unavailable,
         message:
-            'No se pudo obtener una ubicación con buena precisión a tiempo.',
+            'No pudimos obtener una ubicación precisa. Intenta nuevamente en un lugar con mejor señal.',
       );
     } catch (_) {
       throw const DeviceLocationException(
         failure: DeviceLocationFailure.unavailable,
-        message: 'No se pudo obtener tu ubicación actual.',
+        message:
+            'No pudimos obtener tu ubicación. Revisa la señal del GPS e intenta nuevamente.',
       );
     }
   }
@@ -87,14 +88,14 @@ class GeolocatorDeviceLocationService implements DeviceLocationService {
     if (permission == LocationPermission.denied) {
       throw const DeviceLocationException(
         failure: DeviceLocationFailure.permissionDenied,
-        message: 'Permite el acceso a ubicación para usar el GPS.',
+        message: 'Necesitamos acceso a tu ubicación para poder usar el GPS.',
       );
     }
     if (permission == LocationPermission.deniedForever) {
       throw const DeviceLocationException(
         failure: DeviceLocationFailure.permissionDeniedForever,
         message:
-            'La app no tiene permiso de ubicación. Habilítalo desde ajustes.',
+            'Activa el permiso de ubicación desde los ajustes de tu dispositivo.',
       );
     }
   }
@@ -104,7 +105,7 @@ class GeolocatorDeviceLocationService implements DeviceLocationService {
     if (!isEnabled) {
       throw const DeviceLocationException(
         failure: DeviceLocationFailure.servicesDisabled,
-        message: 'Activa el GPS para capturar tu ubicación.',
+        message: 'Activa la ubicación de tu dispositivo para continuar.',
       );
     }
   }

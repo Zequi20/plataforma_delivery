@@ -6,6 +6,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_bottom_action_bar.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../../../core/widgets/app_shimmer_placeholder.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../notifications/domain/entities/app_notification.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
@@ -66,13 +67,18 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
       courierDashboardViewModelProvider,
       (previous, next) {
         next.whenData((data) {
-          final message = data.errorMessage ?? data.noticeMessage;
+          final errorMessage = data.errorMessage;
+          final message = errorMessage ?? data.noticeMessage;
           if (message == null) return;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(content: Text(message)));
+            AppToast.show(
+              context,
+              message: message,
+              type: errorMessage == null
+                  ? AppToastType.success
+                  : AppToastType.error,
+            );
             ref
                 .read(courierDashboardViewModelProvider.notifier)
                 .clearMessages();
