@@ -7,6 +7,8 @@ import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../features/deliveries/presentation/pages/courier_shell_page.dart';
 import '../features/notifications/data/notification_device_service.dart';
+import '../features/notifications/data/remote_message_notification_mapper.dart';
+import '../features/notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 
 class Y4PidoRepartidorApp extends StatelessWidget {
   const Y4PidoRepartidorApp({super.key});
@@ -318,11 +320,21 @@ class AuthGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<String?>(
+      authViewModelProvider.select((state) => state.user?.email),
+      (previous, next) {
+        if (previous == next) return;
+        ref.read(notificationCenterProvider.notifier).clear();
+      },
+    );
+
     ref.listen(foregroundNotificationProvider, (previous, next) {
       next.whenData((message) {
-        final title = message.notification?.title ?? message.data['title'];
-        final body = message.notification?.body ?? message.data['body'];
-        if (title == null && body == null) return;
+        if (!ref.read(authViewModelProvider).isAuthenticated) return;
+
+        final notification = appNotificationFromRemoteMessage(message);
+        if (notification == null) return;
+        ref.read(notificationCenterProvider.notifier).add(notification);
 
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
@@ -331,7 +343,12 @@ class AuthGate extends ConsumerWidget {
             ?..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(
-                content: Text([title, body].whereType<String>().join('\n')),
+                content: Text(
+                  [
+                    notification.title,
+                    notification.body,
+                  ].where((text) => text.isNotEmpty).join('\n'),
+                ),
               ),
             );
         });

@@ -10,6 +10,8 @@ import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_l
 import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task.dart';
 import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task_status.dart';
 import 'package:y4pido_repartidor/features/deliveries/presentation/viewmodels/courier_dashboard_viewmodel.dart';
+import 'package:y4pido_repartidor/features/notifications/domain/entities/app_notification.dart';
+import 'package:y4pido_repartidor/features/notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 
 class _FakeDeviceLocationService implements DeviceLocationService {
   const _FakeDeviceLocationService();
@@ -63,6 +65,11 @@ void main() {
     expect(find.text('Portal repartidor'), findsOneWidget);
     expect(find.textContaining('Hola, Courier'), findsOneWidget);
     expect(find.textContaining('Pizza Norte'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(
+        find.byKey(const ValueKey('notifications_preview_button')),
+      ),
+    );
 
     deliveriesRepository.emitDeliveryUpdate(
       const DeliveryTask(
@@ -81,6 +88,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Comercio Stream'), findsOneWidget);
+    expect(container.read(notificationCenterProvider), isEmpty);
+
+    final now = DateTime.now();
+    for (var index = 0; index < 7; index++) {
+      container
+          .read(notificationCenterProvider.notifier)
+          .add(
+            AppNotification(
+              id: 'n$index',
+              title: 'Aviso de entrega ${index + 1}',
+              body: 'Pedido #${5000 + index} asignado por FCM',
+              receivedAt: now.subtract(Duration(minutes: index)),
+              source: 'order.assigned',
+            ),
+          );
+    }
+    await tester.pump();
 
     expect(find.byIcon(Icons.refresh_outlined), findsNothing);
     await tester.tap(
@@ -89,17 +113,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Últimas notificaciones'), findsOneWidget);
-    expect(find.text('Nueva entrega asignada'), findsWidgets);
-    expect(find.text('#5000 · Comercio Stream'), findsOneWidget);
+    expect(find.text('Aviso de entrega 1'), findsOneWidget);
+    expect(find.text('Aviso de entrega 5'), findsOneWidget);
+    expect(find.text('Aviso de entrega 6'), findsNothing);
     expect(find.text('Ver todas'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Ver todas'));
     await tester.tap(find.text('Ver todas'));
     await tester.pumpAndSettle();
 
     expect(find.text('Disponibles'), findsNothing);
     expect(find.text('Notificaciones'), findsOneWidget);
-    expect(find.text('Vista preliminar'), findsOneWidget);
-    expect(find.textContaining('integración con FCM'), findsOneWidget);
-    expect(find.text('Nueva entrega asignada'), findsWidgets);
+    expect(find.text('Todas las notificaciones'), findsOneWidget);
+    expect(find.text('Vista preliminar'), findsNothing);
+    await tester.drag(
+      find.byKey(const ValueKey('notifications_list')),
+      const Offset(0, -1200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notification_item_n6')), findsOneWidget);
   });
 }
