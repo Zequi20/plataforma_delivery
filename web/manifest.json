@@ -1,11 +1,11 @@
 {
-    "name": "y4pido_repartidor",
-    "short_name": "y4pido_repartidor",
+    "name": "Pedidos Repartidor",
+    "short_name": "Pedidos Repartidor",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FCFCFC",
     "theme_color": "#E53935",
-    "description": "Portal mobile del repartidor de Y4Pido.",
+    "description": "Portal mobile del repartidor de Pedidos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

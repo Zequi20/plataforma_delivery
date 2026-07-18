@@ -464,7 +464,7 @@ class _CourierDrawerHeader extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Y4Pido Repartidor',
+            'Pedidos Repartidor',
             style: theme.textTheme.titleMedium,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -1418,7 +1418,7 @@ class _ProfileTab extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            user?.email ?? 'repartidor@y4pido.local',
+                            user?.email ?? 'repartidor@pedidos.local',
                             style: theme.textTheme.bodySmall,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

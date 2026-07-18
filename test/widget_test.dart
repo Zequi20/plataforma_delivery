@@ -50,7 +50,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Y4Pido Repartidor'), findsOneWidget);
+    expect(find.text('Pedidos Repartidor'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('login_email')),
