@@ -21,6 +21,11 @@ final deliveriesRepositoryProvider = Provider<DeliveriesRepository>((ref) {
   return ApiDeliveriesRepository(dio: ref.read(dioProvider));
 });
 
+final courierMapLocationProvider =
+    FutureProvider.autoDispose<DeviceLocationResult>((ref) {
+      return ref.watch(deviceLocationServiceProvider).getCurrentLocation();
+    });
+
 final courierDashboardViewModelProvider =
     AsyncNotifierProvider.autoDispose<
       CourierDashboardViewModel,

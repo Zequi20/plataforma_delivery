@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/location/device_location_service.dart';
+import '../../../../core/location/external_map_launcher.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_bottom_action_bar.dart';
@@ -15,6 +17,7 @@ import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../viewmodels/courier_dashboard_viewmodel.dart';
+import '../widgets/courier_delivery_map.dart';
 import '../widgets/delivery_status_chip.dart';
 import '../widgets/delivery_task_card.dart';
 
@@ -1550,8 +1553,13 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final state = ref.watch(courierDashboardViewModelProvider).valueOrNull;
+    final mapLocationState = ref.watch(courierMapLocationProvider);
     final delivery =
         _findDelivery(state?.snapshot, initialDelivery.id) ?? initialDelivery;
+    final courierLocation = _latestLocation(
+      state?.lastLocation,
+      mapLocationState.valueOrNull,
+    );
     final action = _DeliverySheetAction.forStatus(delivery.status);
     final isBusy = state?.isUpdating ?? false;
     final requiresPriceConfirmation =
@@ -1585,6 +1593,27 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               _CurrentStatusCard(delivery: delivery, action: action),
+              const SizedBox(height: AppSpacing.md),
+              _DeliveryMapCard(
+                delivery: delivery,
+                courierLocation: courierLocation,
+                isCourierLocationLoading:
+                    courierLocation == null && mapLocationState.isLoading,
+                courierLocationError: courierLocation == null
+                    ? mapLocationState.error
+                    : null,
+                onRetryCourierLocation: () {
+                  ref.invalidate(courierMapLocationProvider);
+                },
+                onOpenGoogleMaps: () {
+                  _openGoogleMaps(
+                    context,
+                    ref,
+                    delivery: delivery,
+                    courierLocation: courierLocation,
+                  );
+                },
+              ),
               if (delivery.isCustom) ...[
                 const SizedBox(height: AppSpacing.md),
                 _CustomDeliveryCard(
@@ -1715,6 +1744,49 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
         .read(courierDashboardViewModelProvider.notifier)
         .confirmCustomPrice(delivery, total);
   }
+
+  Future<void> _openGoogleMaps(
+    BuildContext context,
+    WidgetRef ref, {
+    required DeliveryTask delivery,
+    required DeviceLocationResult? courierLocation,
+  }) async {
+    final destinationLatitude = delivery.dropoff.latitude;
+    final destinationLongitude = delivery.dropoff.longitude;
+    if (!_areValidCoordinates(destinationLatitude, destinationLongitude)) {
+      AppToast.show(
+        context,
+        message: 'Este pedido no tiene coordenadas válidas para abrir la ruta.',
+        type: AppToastType.error,
+      );
+      return;
+    }
+
+    try {
+      final wasOpened = await ref
+          .read(externalMapLauncherProvider)
+          .openDirections(
+            originLatitude: courierLocation?.latitude,
+            originLongitude: courierLocation?.longitude,
+            destinationLatitude: destinationLatitude!,
+            destinationLongitude: destinationLongitude!,
+          );
+      if (!wasOpened && context.mounted) {
+        AppToast.show(
+          context,
+          message: 'No pudimos abrir Google Maps en este dispositivo.',
+          type: AppToastType.error,
+        );
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      AppToast.show(
+        context,
+        message: 'No pudimos abrir Google Maps en este dispositivo.',
+        type: AppToastType.error,
+      );
+    }
+  }
 }
 
 class _CustomDeliveryCard extends StatelessWidget {
@@ -1830,6 +1902,158 @@ class _CurrentStatusCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DeliveryMapCard extends StatelessWidget {
+  const _DeliveryMapCard({
+    required this.delivery,
+    required this.courierLocation,
+    required this.isCourierLocationLoading,
+    required this.courierLocationError,
+    required this.onRetryCourierLocation,
+    required this.onOpenGoogleMaps,
+  });
+
+  final DeliveryTask delivery;
+  final DeviceLocationResult? courierLocation;
+  final bool isCourierLocationLoading;
+  final Object? courierLocationError;
+  final VoidCallback onRetryCourierLocation;
+  final VoidCallback onOpenGoogleMaps;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final hasCustomerLocation = _areValidCoordinates(
+      delivery.dropoff.latitude,
+      delivery.dropoff.longitude,
+    );
+    final hasCourierLocation =
+        courierLocation != null &&
+        _areValidCoordinates(
+          courierLocation!.latitude,
+          courierLocation!.longitude,
+        );
+
+    return Card(
+      key: const ValueKey('delivery_map_card'),
+      child: Padding(
+        padding: AppInsets.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.map_outlined, color: scheme.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Text('Mapa de entrega', style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (hasCustomerLocation || hasCourierLocation) ...[
+              CourierDeliveryMap(
+                courierLocation: courierLocation,
+                customerLocation: delivery.dropoff,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.lg,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  if (hasCourierLocation)
+                    _MapLegendItem(
+                      icon: Icons.delivery_dining_rounded,
+                      color: scheme.primary,
+                      label: 'Tu ubicación',
+                    ),
+                  if (hasCustomerLocation)
+                    _MapLegendItem(
+                      icon: Icons.person_pin_circle_rounded,
+                      color: scheme.tertiary,
+                      label: 'Cliente',
+                    ),
+                ],
+              ),
+            ] else
+              Text(
+                'No hay coordenadas disponibles para mostrar el mapa.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            if (isCourierLocationLoading) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text('Obteniendo tu ubicación...')),
+                ],
+              ),
+            ] else if (courierLocationError != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _locationErrorMessage(courierLocationError!),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton.icon(
+                key: const ValueKey('courier_map_location_retry_button'),
+                onPressed: onRetryCourierLocation,
+                icon: const Icon(Icons.my_location_rounded, size: 18),
+                label: const Text('Reintentar ubicación'),
+              ),
+            ],
+            if (!hasCustomerLocation) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'El pedido no incluye las coordenadas del cliente.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const ValueKey('open_google_maps_button'),
+                onPressed: hasCustomerLocation ? onOpenGoogleMaps : null,
+                icon: const Icon(Icons.directions_outlined),
+                label: const Text('Abrir con Google Maps'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MapLegendItem extends StatelessWidget {
+  const _MapLegendItem({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: AppSpacing.xs),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
     );
   }
 }
@@ -2234,6 +2458,31 @@ String _coordinatesLabel(DeliveryLocation location) {
   final longitude = location.longitude;
   if (latitude == null || longitude == null) return 'Sin coordenadas';
   return '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
+}
+
+DeviceLocationResult? _latestLocation(
+  DeviceLocationResult? first,
+  DeviceLocationResult? second,
+) {
+  if (first == null) return second;
+  if (second == null) return first;
+  return second.capturedAt.isAfter(first.capturedAt) ? second : first;
+}
+
+bool _areValidCoordinates(double? latitude, double? longitude) {
+  return latitude != null &&
+      longitude != null &&
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180;
+}
+
+String _locationErrorMessage(Object error) {
+  if (error is DeviceLocationException) return error.message;
+  return 'No pudimos obtener tu ubicación actual.';
 }
 
 String _nameFromEmail(String? email) {
