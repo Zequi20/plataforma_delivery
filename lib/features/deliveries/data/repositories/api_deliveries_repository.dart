@@ -384,24 +384,71 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
     Map<String, dynamic>? json, {
     required String fallbackAddress,
   }) {
+    final address =
+        _readString(json, const [
+          'address',
+          'formattedAddress',
+          'street',
+          'location',
+        ]) ??
+        fallbackAddress;
+    final explicitLatitude = _readDouble(json, const ['latitude', 'lat']);
+    final explicitLongitude = _readDouble(json, const [
+      'longitude',
+      'lng',
+      'lon',
+    ]);
+    final hasExplicitCoordinates = _areValidCoordinates(
+      explicitLatitude,
+      explicitLongitude,
+    );
+    final addressCoordinates = hasExplicitCoordinates
+        ? null
+        : _coordinatesFromGpsAddress(address);
+
     return DeliveryLocation(
       label: _readString(json, const ['label', 'name', 'title']),
-      address:
-          _readString(json, const [
-            'address',
-            'formattedAddress',
-            'street',
-            'location',
-          ]) ??
-          fallbackAddress,
-      latitude: _readDouble(json, const ['latitude', 'lat']),
-      longitude: _readDouble(json, const ['longitude', 'lng', 'lon']),
+      address: address,
+      latitude: hasExplicitCoordinates
+          ? explicitLatitude
+          : addressCoordinates?.latitude ?? explicitLatitude,
+      longitude: hasExplicitCoordinates
+          ? explicitLongitude
+          : addressCoordinates?.longitude ?? explicitLongitude,
       instructions: _readString(json, const [
         'instructions',
         'notes',
         'reference',
       ]),
     );
+  }
+
+  ({double latitude, double longitude})? _coordinatesFromGpsAddress(
+    String address,
+  ) {
+    final match = RegExp(
+      r'^\s*GPS\s*(?::|=)?\s*'
+      r'([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*[,;]\s*'
+      r'([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*$',
+      caseSensitive: false,
+    ).firstMatch(address);
+    if (match == null) return null;
+
+    final latitude = double.tryParse(match.group(1)!);
+    final longitude = double.tryParse(match.group(2)!);
+    if (!_areValidCoordinates(latitude, longitude)) return null;
+    return (latitude: latitude!, longitude: longitude!);
+  }
+
+  bool _areValidCoordinates(double? latitude, double? longitude) {
+    return latitude != null &&
+        longitude != null &&
+        latitude.isFinite &&
+        longitude.isFinite &&
+        latitude >= -90 &&
+        latitude <= 90 &&
+        longitude >= -180 &&
+        longitude <= 180;
   }
 
   List<Object?> _extractItems(Object? payload) {
