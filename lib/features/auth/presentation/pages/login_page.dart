@@ -19,6 +19,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _isShowingErrorDialog = false;
 
   @override
+  void initState() {
+    super.initState();
+    ref.listenManual<AuthState>(
+      authViewModelProvider,
+      _onAuthStateChanged,
+      fireImmediately: true,
+    );
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
@@ -35,7 +45,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _validatePassword(String? value) {
     final v = value ?? '';
     if (v.isEmpty) return 'Ingresa tu contraseña.';
-    if (v.length < 4) return 'Mínimo 4 caracteres.';
+    if (v.length < 8) return 'Mínimo 8 caracteres.';
     return null;
   }
 
@@ -53,32 +63,32 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
   }
 
+  void _onAuthStateChanged(AuthState? previous, AuthState next) {
+    final nextError = next.errorMessage;
+    if (nextError == null) return;
+    if (nextError == previous?.errorMessage) return;
+    if (_isShowingErrorDialog) return;
+
+    _isShowingErrorDialog = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (!mounted) return;
+        await showGenericErrorDialog(
+          context,
+          title: 'Error',
+          details: nextError,
+        );
+      } finally {
+        _isShowingErrorDialog = false;
+      }
+
+      if (!mounted) return;
+      ref.read(authViewModelProvider.notifier).clearError();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    ref.listen<AuthState>(authViewModelProvider, (previous, next) {
-      final nextError = next.errorMessage;
-      if (nextError == null) return;
-      if (nextError == previous?.errorMessage) return;
-      if (_isShowingErrorDialog) return;
-
-      _isShowingErrorDialog = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        try {
-          if (!mounted) return;
-          await showGenericErrorDialog(
-            context,
-            title: 'Error',
-            details: nextError,
-          );
-        } finally {
-          _isShowingErrorDialog = false;
-        }
-
-        if (!mounted) return;
-        ref.read(authViewModelProvider.notifier).clearError();
-      });
-    });
-
     final authState = ref.watch(authViewModelProvider);
     final isSubmitting = authState.isSubmitting;
     final scheme = Theme.of(context).colorScheme;

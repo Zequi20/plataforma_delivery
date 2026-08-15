@@ -91,6 +91,11 @@ class NotificationDeviceService {
     }
   }
 
+  void clearLocalSession() {
+    _accessToken = null;
+    _registeredToken = null;
+  }
+
   void dispose() {
     unawaited(_tokenRefreshSubscription?.cancel());
     _tokenRefreshSubscription = null;

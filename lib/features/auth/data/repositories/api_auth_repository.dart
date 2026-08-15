@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -9,14 +10,32 @@ import '../../domain/entities/app_role.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../storage/auth_session_storage.dart';
 
 class ApiAuthRepository implements AuthRepository {
-  ApiAuthRepository({required Dio dio, this.baseUrl = AppEnv.authBaseUrl})
-    : _dio = dio;
+  ApiAuthRepository({
+    required Dio dio,
+    AuthSessionStorage? storage,
+    this.baseUrl = AppEnv.authBaseUrl,
+  }) : _dio = dio,
+       _storage = storage ?? SecureAuthSessionStorage() {
+    _authInterceptor = InterceptorsWrapper(onError: _handleUnauthorized);
+    _dio.interceptors.add(_authInterceptor);
+  }
+
+  static const String _retriedAfterRefreshKey = 'auth_retried_after_refresh';
 
   final Dio _dio;
+  final AuthSessionStorage _storage;
   final String baseUrl;
+  final StreamController<AuthSession?> _sessionController =
+      StreamController<AuthSession?>.broadcast();
 
+  late final Interceptor _authInterceptor;
+  Future<void> _sessionMutation = Future<void>.value();
+  Future<AuthSession?>? _refreshFuture;
+  int _sessionVersion = 0;
+  AuthSession? _currentSession;
   String? _accessToken;
   String? _refreshToken;
 
@@ -24,89 +43,501 @@ class ApiAuthRepository implements AuthRepository {
   String? get accessToken => _accessToken;
 
   @override
+  Stream<AuthSession?> get sessionChanges => _sessionController.stream;
+
+  @override
   Future<AuthSession?> login({
     required String email,
     required String password,
     required AppRole requestedRole,
   }) async {
-    debugPrint('BASE URL: $baseUrl');
-    final loginUrl = '$baseUrl/auth/login';
-    final payload = {'email': email.trim(), 'password': password};
-    final response = await _postLogin(loginUrl: loginUrl, payload: payload);
+    if (requestedRole != AppRole.courier) {
+      throw const AuthRoleMismatchException(
+        'Esta aplicación sólo admite cuentas de repartidor.',
+      );
+    }
+
+    if (_accessToken != null || _refreshToken != null) {
+      await _invalidateSession(notify: false);
+    }
+    final sessionVersion = _sessionVersion;
+
+    final response = await _dio.post<Object?>(
+      '$baseUrl/auth/login',
+      data: <String, Object?>{'email': email.trim(), 'password': password},
+      options: Options(
+        headers: const <String, String>{
+          'Accept': apiAcceptHeader,
+          'Content-Type': apiJsonMediaType,
+        },
+      ),
+    );
     final data = _asMap(response.data);
-    if (data == null) return null;
+    if (data == null) {
+      throw const AuthInvalidResponseException();
+    }
 
-    final tokens = _asMap(data['tokens']);
-    final accessToken =
-        _readString(tokens, const ['accessToken', 'access_token', 'token']) ??
-        _readString(data, const ['accessToken', 'access_token', 'token']);
-    if (accessToken == null || accessToken.isEmpty) return null;
+    final accessToken = _readAccessToken(data);
+    final refreshToken = _readRefreshToken(data);
+    if (accessToken == null || refreshToken == null) {
+      throw const AuthInvalidResponseException();
+    }
 
-    final refreshToken =
-        _readString(tokens, const ['refreshToken', 'refresh_token']) ??
-        _readString(data, const ['refreshToken', 'refresh_token']);
-    final userData = _asMap(data['user']);
+    late final AuthSession session;
+    try {
+      session = _buildSession(
+        data: data,
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+        requestedRole: requestedRole,
+        fallbackEmail: email.trim(),
+        enforceRequestedRole: true,
+      );
+      final committed = await _commitSession(
+        session,
+        expectedVersion: sessionVersion,
+      );
+      if (!committed) {
+        await _revokeRefreshTokenBestEffort(refreshToken);
+        return null;
+      }
+    } on AuthRoleMismatchException {
+      await _revokeRefreshTokenBestEffort(refreshToken);
+      rethrow;
+    } catch (_) {
+      await _revokeRefreshTokenBestEffort(refreshToken);
+      await _invalidateSession(notify: false);
+      rethrow;
+    }
+
+    return session;
+  }
+
+  @override
+  Future<AuthSession?> restoreSession() async {
+    final stored = await _storage.read();
+    if (!stored.hasTokens) return null;
+
+    _accessToken = stored.accessToken;
+    _refreshToken = stored.refreshToken;
+    _applyAuthorizationHeader(_accessToken);
+    final sessionVersion = _sessionVersion;
+
+    try {
+      if (_accessToken == null) {
+        final refreshed = await refreshSession();
+        if (refreshed == null) {
+          throw const AuthSessionExpiredException();
+        }
+      }
+
+      final response = await _dio.get<Object?>(
+        '$baseUrl/auth/me',
+        queryParameters: const <String, Object?>{'expand': 'merchant,courier'},
+        options: Options(
+          headers: const <String, String>{'Accept': apiAcceptHeader},
+        ),
+      );
+      final data = _asMap(response.data);
+      final accessToken = _accessToken;
+      if (data == null || accessToken == null) {
+        await _invalidateSession(notify: false);
+        throw const AuthInvalidResponseException();
+      }
+
+      final session = _buildSession(
+        data: data,
+        accessToken: accessToken,
+        refreshToken: _refreshToken,
+        requestedRole: AppRole.courier,
+        enforceRequestedRole: true,
+      );
+      final committed = await _commitSession(
+        session,
+        expectedVersion: sessionVersion,
+      );
+      if (!committed) return null;
+      return session;
+    } on AuthSessionExpiredException {
+      rethrow;
+    } on DioException catch (error) {
+      if (resolveErrorStatusCode(error) == 401) {
+        await _invalidateSession(notify: false);
+        throw const AuthSessionExpiredException();
+      }
+      rethrow;
+    } on AuthRoleMismatchException {
+      await _invalidateSession(notify: false);
+      throw const AuthSessionExpiredException();
+    }
+  }
+
+  @override
+  Future<AuthSession?> refreshSession() async {
+    final inFlight = _refreshFuture;
+    if (inFlight != null) return inFlight;
+
+    final refresh = _performRefresh();
+    _refreshFuture = refresh;
+    try {
+      return await refresh;
+    } finally {
+      if (identical(_refreshFuture, refresh)) {
+        _refreshFuture = null;
+      }
+    }
+  }
+
+  Future<AuthSession?> _performRefresh() async {
+    final refreshToken = _refreshToken;
+    if (refreshToken == null || refreshToken.isEmpty) return null;
+    final sessionVersion = _sessionVersion;
+
+    try {
+      final response = await _dio.post<Object?>(
+        '$baseUrl/auth/refresh',
+        data: <String, Object?>{'refreshToken': refreshToken},
+        options: Options(
+          headers: const <String, String>{
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+      final data = _asMap(response.data);
+      final accessToken = _readAccessToken(data);
+      final nextRefreshToken = _readRefreshToken(data);
+      if (data == null || accessToken == null || nextRefreshToken == null) {
+        if (_isCurrentRefresh(sessionVersion, refreshToken)) {
+          await _invalidateSession();
+        }
+        return null;
+      }
+      if (!_isCurrentRefresh(sessionVersion, refreshToken)) {
+        await _revokeRefreshTokenBestEffort(nextRefreshToken);
+        return null;
+      }
+
+      final session = _buildSession(
+        data: data,
+        accessToken: accessToken,
+        refreshToken: nextRefreshToken,
+        requestedRole: AppRole.courier,
+        fallbackEmail: _currentSession?.user.email,
+        enforceRequestedRole: true,
+      );
+      final committed = await _commitSession(
+        session,
+        expectedVersion: sessionVersion,
+        expectedRefreshToken: refreshToken,
+      );
+      if (!committed) {
+        await _revokeRefreshTokenBestEffort(nextRefreshToken);
+        return null;
+      }
+      return session;
+    } on DioException catch (error) {
+      final statusCode = resolveErrorStatusCode(error);
+      if (statusCode == 400 || statusCode == 401 || statusCode == 403) {
+        if (_isCurrentRefresh(sessionVersion, refreshToken)) {
+          await _invalidateSession();
+        }
+        return null;
+      }
+      rethrow;
+    } on AuthRoleMismatchException {
+      if (_isCurrentRefresh(sessionVersion, refreshToken)) {
+        await _invalidateSession();
+      }
+      return null;
+    } on AuthInvalidResponseException {
+      if (_isCurrentRefresh(sessionVersion, refreshToken)) {
+        await _invalidateSession();
+      }
+      return null;
+    } catch (_) {
+      if (_isCurrentRefresh(sessionVersion, refreshToken)) {
+        await _invalidateSession();
+      }
+      rethrow;
+    }
+  }
+
+  bool _isCurrentRefresh(int version, String refreshToken) {
+    return _sessionVersion == version && _refreshToken == refreshToken;
+  }
+
+  Future<void> _handleUnauthorized(
+    DioException error,
+    ErrorInterceptorHandler handler,
+  ) async {
+    if (resolveErrorStatusCode(error) != 401 ||
+        _isAuthenticationRequest(error.requestOptions.uri)) {
+      handler.next(error);
+      return;
+    }
+
+    final request = error.requestOptions;
+    final currentAuthorization = _accessToken == null
+        ? null
+        : 'Bearer $_accessToken';
+    if (currentAuthorization == null ||
+        request.headers['Authorization'] != currentAuthorization) {
+      handler.next(error);
+      return;
+    }
+
+    if (request.extra[_retriedAfterRefreshKey] == true) {
+      await _invalidateSession();
+      handler.next(error);
+      return;
+    }
+
+    if (_refreshToken == null || _refreshToken!.isEmpty) {
+      await _invalidateSession();
+      handler.next(error);
+      return;
+    }
+
+    try {
+      final session = await refreshSession();
+      if (session == null) {
+        handler.next(error);
+        return;
+      }
+
+      request.extra[_retriedAfterRefreshKey] = true;
+      request.headers['Authorization'] = 'Bearer ${session.accessToken}';
+      final response = await _dio.fetch<Object?>(request);
+      handler.resolve(response);
+    } on DioException catch (retryError) {
+      if (resolveErrorStatusCode(retryError) == 401) {
+        await _invalidateSession();
+      }
+      handler.next(retryError);
+    } catch (_) {
+      await _invalidateSession();
+      handler.next(error);
+    }
+  }
+
+  bool _isAuthenticationRequest(Uri uri) {
+    final path = uri.path.toLowerCase();
+    return path.endsWith('/auth/login') ||
+        path.endsWith('/auth/register') ||
+        path.endsWith('/auth/refresh') ||
+        path.endsWith('/auth/logout') ||
+        path.contains('/auth/password/reset/');
+  }
+
+  @override
+  Future<void> logout() async {
+    final refreshToken = _refreshToken;
+    await _invalidateSession();
+    await _revokeRefreshTokenBestEffort(refreshToken);
+  }
+
+  Future<void> _revokeRefreshTokenBestEffort(String? refreshToken) async {
+    if (refreshToken == null || refreshToken.isEmpty) return;
+
+    try {
+      await _dio.post<Object?>(
+        '$baseUrl/auth/logout',
+        data: <String, Object?>{'refreshToken': refreshToken},
+        options: Options(
+          headers: const <String, String>{
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+    } on DioException {
+      // The local session is already gone, so logout remains best-effort.
+    }
+  }
+
+  Future<bool> _commitSession(
+    AuthSession session, {
+    int? expectedVersion,
+    String? expectedRefreshToken,
+  }) {
+    return _runSessionMutation<bool>(() async {
+      if (!_matchesExpectedSession(
+        expectedVersion: expectedVersion,
+        expectedRefreshToken: expectedRefreshToken,
+      )) {
+        return false;
+      }
+
+      await _storage.save(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        role: session.user.role,
+      );
+      if (!_matchesExpectedSession(
+        expectedVersion: expectedVersion,
+        expectedRefreshToken: expectedRefreshToken,
+      )) {
+        await _clearStoredSession();
+        return false;
+      }
+
+      _currentSession = session;
+      _accessToken = session.accessToken;
+      _refreshToken = session.refreshToken;
+      _applyAuthorizationHeader(session.accessToken);
+      _emitSession(session);
+      return true;
+    });
+  }
+
+  bool _matchesExpectedSession({
+    required int? expectedVersion,
+    required String? expectedRefreshToken,
+  }) {
+    if (expectedVersion != null && _sessionVersion != expectedVersion) {
+      return false;
+    }
+    if (expectedRefreshToken != null && _refreshToken != expectedRefreshToken) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _invalidateSession({bool notify = true}) {
+    _sessionVersion += 1;
+    _currentSession = null;
+    _accessToken = null;
+    _refreshToken = null;
+    _applyAuthorizationHeader(null);
+
+    return _runSessionMutation<void>(() async {
+      await _clearStoredSession();
+      if (notify) _emitSession(null);
+    });
+  }
+
+  Future<void> _clearStoredSession() async {
+    try {
+      await _storage.clear();
+    } catch (error) {
+      debugPrint('No se pudo limpiar el almacenamiento seguro: $error');
+    }
+  }
+
+  Future<T> _runSessionMutation<T>(Future<T> Function() mutation) {
+    final operation = _sessionMutation.then<T>((_) => mutation());
+    _sessionMutation = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return operation;
+  }
+
+  void _applyAuthorizationHeader(String? accessToken) {
+    if (accessToken == null || accessToken.isEmpty) {
+      _dio.options.headers.remove('Authorization');
+      return;
+    }
+    _dio.options.headers['Authorization'] = 'Bearer $accessToken';
+  }
+
+  void _emitSession(AuthSession? session) {
+    if (_sessionController.isClosed) return;
+    _sessionController.add(session);
+  }
+
+  AuthSession _buildSession({
+    required Map<String, dynamic> data,
+    required String accessToken,
+    required String? refreshToken,
+    AppRole? requestedRole,
+    String? fallbackEmail,
+    required bool enforceRequestedRole,
+  }) {
+    final nestedUser = _asMap(data['user']);
+    final userData = nestedUser ?? data;
     final jwtClaims = _decodeJwtPayload(accessToken);
     final availableRoles = _resolveAvailableRoles(
       data: data,
       userData: userData,
       jwtClaims: jwtClaims,
     );
-    if (availableRoles.isNotEmpty && !availableRoles.contains(requestedRole)) {
+    if (availableRoles.isEmpty) {
+      throw const AuthRoleMismatchException(
+        'Tu cuenta no tiene un rol habilitado para esta aplicación.',
+      );
+    }
+    if (enforceRequestedRole &&
+        requestedRole != null &&
+        !availableRoles.contains(requestedRole)) {
       throw AuthRoleMismatchException(
         'Tu cuenta no tiene acceso al portal de ${requestedRole.label.toLowerCase()}.',
       );
     }
 
-    final activeRole = availableRoles.contains(requestedRole)
-        ? requestedRole
-        : _resolvePrimaryRole(
-                data: data,
-                userData: userData,
-                jwtClaims: jwtClaims,
-              ) ??
-              requestedRole;
-    final permissions = _resolvePermissions(
+    final primaryRole = _resolvePrimaryRole(
       data: data,
       userData: userData,
       jwtClaims: jwtClaims,
     );
-    final userEmail =
-        _readString(userData, const ['email']) ??
-        _readString(data, const ['email']);
-    final resolvedEmail = (userEmail != null && userEmail.isNotEmpty)
-        ? userEmail
-        : email.trim();
-
-    _accessToken = accessToken;
-    _refreshToken = refreshToken;
-    _dio.options.headers['Authorization'] = 'Bearer $accessToken';
+    final activeRole =
+        requestedRole != null && availableRoles.contains(requestedRole)
+        ? requestedRole
+        : primaryRole ?? availableRoles.first;
+    final email =
+        _readString(userData, const <String>['email']) ??
+        _readString(data, const <String>['email']) ??
+        _readString(jwtClaims, const <String>['email']) ??
+        fallbackEmail;
+    if (email == null || email.trim().isEmpty) {
+      throw const AuthInvalidResponseException();
+    }
 
     return AuthSession(
       user: AppUser(
-        email: resolvedEmail,
+        email: email.trim(),
         role: activeRole,
-        availableRoles: availableRoles.isEmpty
-            ? <AppRole>[activeRole]
-            : availableRoles,
-        permissions: permissions,
+        availableRoles: availableRoles,
+        permissions: _resolvePermissions(
+          data: data,
+          userData: userData,
+          jwtClaims: jwtClaims,
+        ),
         customerId: _resolveEntityId(
           data: data,
           userData: userData,
           jwtClaims: jwtClaims,
-          keys: const ['customerId', 'customer_id', 'clientId', 'client_id'],
+          keys: const <String>[
+            'customerId',
+            'customer_id',
+            'clientId',
+            'client_id',
+          ],
         ),
         merchantId: _resolveEntityId(
           data: data,
           userData: userData,
           jwtClaims: jwtClaims,
-          keys: const ['merchantId', 'merchant_id', 'commerceId', 'storeId'],
+          keys: const <String>[
+            'merchantId',
+            'merchant_id',
+            'commerceId',
+            'storeId',
+          ],
+          nestedKey: 'merchant',
         ),
         courierId: _resolveEntityId(
           data: data,
           userData: userData,
           jwtClaims: jwtClaims,
-          keys: const ['courierId', 'courier_id', 'driverId', 'riderId'],
+          keys: const <String>[
+            'courierId',
+            'courier_id',
+            'driverId',
+            'riderId',
+          ],
+          nestedKey: 'courier',
         ),
       ),
       accessToken: accessToken,
@@ -114,58 +545,27 @@ class ApiAuthRepository implements AuthRepository {
     );
   }
 
-  Future<Response<Object?>> _postLogin({
-    required String loginUrl,
-    required Map<String, Object?> payload,
-  }) async {
-    try {
-      return await _dio.post<Object?>(
-        loginUrl,
-        data: payload,
-        options: Options(
-          headers: const {
-            'Accept': apiAcceptHeader,
-            'Content-Type': apiJsonMediaType,
-          },
-        ),
-      );
-    } on DioException catch (error) {
-      debugPrint(
-        'Login request failed -> '
-        'uri: ${error.requestOptions.uri}, '
-        'status: ${error.response?.statusCode}, '
-        'message: ${error.message}, '
-        'response: ${error.response?.data}',
-      );
-      rethrow;
-    }
+  String? _readAccessToken(Map<String, dynamic>? data) {
+    final tokens = _asMap(data?['tokens']);
+    return _readString(tokens, const <String>[
+          'accessToken',
+          'access_token',
+          'token',
+        ]) ??
+        _readString(data, const <String>[
+          'accessToken',
+          'access_token',
+          'token',
+        ]);
   }
 
-  @override
-  Future<void> logout() async {
-    final refreshToken = _refreshToken;
-    _accessToken = null;
-    _refreshToken = null;
-    _dio.options.headers.remove('Authorization');
-
-    if (refreshToken == null || refreshToken.isEmpty) {
-      return;
-    }
-
-    try {
-      await _dio.post<Object?>(
-        '$baseUrl/auth/logout',
-        data: {'refreshToken': refreshToken},
-        options: Options(
-          headers: const {
-            'Accept': apiAcceptHeader,
-            'Content-Type': apiJsonMediaType,
-          },
-        ),
-      );
-    } on DioException {
-      // Local logout should still succeed even if server call fails.
-    }
+  String? _readRefreshToken(Map<String, dynamic>? data) {
+    final tokens = _asMap(data?['tokens']);
+    return _readString(tokens, const <String>[
+          'refreshToken',
+          'refresh_token',
+        ]) ??
+        _readString(data, const <String>['refreshToken', 'refresh_token']);
   }
 
   Map<String, dynamic>? _asMap(Object? value) {
@@ -180,7 +580,7 @@ class ApiAuthRepository implements AuthRepository {
     if (json == null) return null;
     for (final key in keys) {
       final raw = json[key];
-      if (raw == null) continue;
+      if (raw == null || raw is Map || raw is Iterable) continue;
       final value = raw.toString().trim();
       if (value.isNotEmpty) return value;
     }
@@ -192,14 +592,19 @@ class ApiAuthRepository implements AuthRepository {
     required Map<String, dynamic>? userData,
     required Map<String, dynamic>? jwtClaims,
   }) {
-    return _readRole(userData, const [
+    return _readRole(userData, const <String>[
           'activeRole',
           'role',
           'userRole',
           'userType',
         ]) ??
-        _readRole(data, const ['activeRole', 'role', 'userRole', 'userType']) ??
-        _readRole(jwtClaims, const [
+        _readRole(data, const <String>[
+          'activeRole',
+          'role',
+          'userRole',
+          'userType',
+        ]) ??
+        _readRole(jwtClaims, const <String>[
           'activeRole',
           'role',
           'userRole',
@@ -232,44 +637,24 @@ class ApiAuthRepository implements AuthRepository {
       }
     }
 
-    addRole(
-      _readRole(userData, const ['activeRole', 'role', 'userRole', 'userType']),
-    );
-    addRoles(
-      _readRoles(userData, const [
-        'roles',
-        'roleNames',
-        'availableRoles',
-        'allowedRoles',
-      ]),
-    );
-    addRole(
-      _readRole(data, const ['activeRole', 'role', 'userRole', 'userType']),
-    );
-    addRoles(
-      _readRoles(data, const [
-        'roles',
-        'roleNames',
-        'availableRoles',
-        'allowedRoles',
-      ]),
-    );
-    addRole(
-      _readRole(jwtClaims, const [
-        'activeRole',
-        'role',
-        'userRole',
-        'userType',
-      ]),
-    );
-    addRoles(
-      _readRoles(jwtClaims, const [
-        'roles',
-        'roleNames',
-        'availableRoles',
-        'allowedRoles',
-      ]),
-    );
+    for (final source in <Map<String, dynamic>?>[userData, data, jwtClaims]) {
+      addRole(
+        _readRole(source, const <String>[
+          'activeRole',
+          'role',
+          'userRole',
+          'userType',
+        ]),
+      );
+      addRoles(
+        _readRoles(source, const <String>[
+          'roles',
+          'roleNames',
+          'availableRoles',
+          'allowedRoles',
+        ]),
+      );
+    }
 
     final realmAccess = _asMap(jwtClaims?['realm_access']);
     addRoles(_rolesFromValue(realmAccess?['roles']));
@@ -291,37 +676,17 @@ class ApiAuthRepository implements AuthRepository {
     required Map<String, dynamic>? jwtClaims,
   }) {
     final permissions = <String>{};
-
-    void addPermissions(List<String> values) {
-      permissions.addAll(values.where((value) => value.trim().isNotEmpty));
+    for (final source in <Map<String, dynamic>?>[userData, data, jwtClaims]) {
+      permissions.addAll(
+        _readStringList(source, const <String>[
+          'permissions',
+          'scopes',
+          'scope',
+          'scp',
+          'authorities',
+        ]),
+      );
     }
-
-    addPermissions(
-      _readStringList(userData, const [
-        'permissions',
-        'scopes',
-        'scope',
-        'authorities',
-      ]),
-    );
-    addPermissions(
-      _readStringList(data, const [
-        'permissions',
-        'scopes',
-        'scope',
-        'authorities',
-      ]),
-    );
-    addPermissions(
-      _readStringList(jwtClaims, const [
-        'permissions',
-        'scopes',
-        'scope',
-        'scp',
-        'authorities',
-      ]),
-    );
-
     return List<String>.unmodifiable(permissions);
   }
 
@@ -330,25 +695,33 @@ class ApiAuthRepository implements AuthRepository {
     required Map<String, dynamic>? userData,
     required Map<String, dynamic>? jwtClaims,
     required List<String> keys,
+    String? nestedKey,
   }) {
-    return _readString(userData, keys) ??
+    final direct =
+        _readString(userData, keys) ??
         _readString(data, keys) ??
         _readString(jwtClaims, keys);
+    if (direct != null || nestedKey == null) return direct;
+
+    final nested = _asMap(userData?[nestedKey]) ?? _asMap(data[nestedKey]);
+    return _readString(nested, <String>['id', ...keys]);
   }
 
   AppRole? _readRole(Map<String, dynamic>? json, List<String> keys) {
-    final value = _readString(json, keys);
-    return appRoleFromRaw(value);
+    if (json == null) return null;
+    for (final key in keys) {
+      final roles = _rolesFromValue(json[key]);
+      if (roles.isNotEmpty) return roles.first;
+    }
+    return null;
   }
 
   List<AppRole> _readRoles(Map<String, dynamic>? json, List<String> keys) {
     if (json == null) return const <AppRole>[];
-
     for (final key in keys) {
       final roles = _rolesFromValue(json[key]);
       if (roles.isNotEmpty) return roles;
     }
-
     return const <AppRole>[];
   }
 
@@ -358,18 +731,15 @@ class ApiAuthRepository implements AuthRepository {
 
   List<String> _readStringList(Map<String, dynamic>? json, List<String> keys) {
     if (json == null) return const <String>[];
-
     for (final key in keys) {
       final values = _stringValuesFromObject(json[key]);
       if (values.isNotEmpty) return values;
     }
-
     return const <String>[];
   }
 
   List<String> _stringValuesFromObject(Object? value) {
     if (value == null) return const <String>[];
-
     if (value is String) {
       return value
           .split(RegExp(r'[\s,]+'))
@@ -377,11 +747,24 @@ class ApiAuthRepository implements AuthRepository {
           .where((item) => item.isNotEmpty)
           .toList(growable: false);
     }
-
+    if (value is Map) {
+      final map = _asMap(value);
+      if (map == null) return const <String>[];
+      for (final key in const <String>[
+        'name',
+        'slug',
+        'role',
+        'permission',
+        'scope',
+      ]) {
+        final values = _stringValuesFromObject(map[key]);
+        if (values.isNotEmpty) return values;
+      }
+      return const <String>[];
+    }
     if (value is Iterable) {
       return value
-          .where((item) => item != null)
-          .map((item) => item.toString().trim())
+          .expand<String>(_stringValuesFromObject)
           .where((item) => item.isNotEmpty)
           .toList(growable: false);
     }
@@ -408,5 +791,10 @@ class ApiAuthRepository implements AuthRepository {
   T? _firstOrNull<T>(List<T> values) {
     if (values.isEmpty) return null;
     return values.first;
+  }
+
+  void dispose() {
+    _dio.interceptors.remove(_authInterceptor);
+    unawaited(_sessionController.close());
   }
 }

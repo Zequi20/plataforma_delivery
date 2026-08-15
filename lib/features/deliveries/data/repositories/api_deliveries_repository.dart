@@ -35,12 +35,17 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       final root = _asMap(payload);
       final snapshot = _asMap(root?['snapshot']);
       final task = _mapDeliveryTask(snapshot?['order'] ?? root);
-      if (task != null && !controller.isClosed) {
-        controller.add(DeliveryUpdate(delivery: task, kind: kind));
-      }
+      if (controller.isClosed) return;
+      controller.add(
+        DeliveryUpdate(delivery: task, kind: kind, requiresRefresh: true),
+      );
     }
 
     void handleAssigned(Object? payload) {
+      handleEvent(payload, DeliveryUpdateKind.assigned);
+    }
+
+    void handleCreated(Object? payload) {
       handleEvent(payload, DeliveryUpdateKind.assigned);
     }
 
@@ -52,13 +57,31 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       handleEvent(payload, DeliveryUpdateKind.priceConfirmed);
     }
 
+    void handleItemsUpdated(Object? payload) {
+      handleEvent(payload, DeliveryUpdateKind.itemsUpdated);
+    }
+
+    void handleDeleted(Object? payload) {
+      final root = _asMap(payload);
+      final deliveryId = _readString(root, const ['id', 'orderId', 'order_id']);
+      if (controller.isClosed) return;
+      if (deliveryId == null) {
+        controller.add(const DeliveryUpdate.synchronized());
+        return;
+      }
+      controller.add(DeliveryUpdate.deleted(deliveryId));
+    }
+
     void disconnect() {
       final currentSocket = socket;
       if (currentSocket == null) return;
       currentSocket
+        ..off('order.created', handleCreated)
         ..off('order.assigned', handleAssigned)
         ..off('order.updated', handleUpdated)
         ..off('order.price_confirmed', handlePriceConfirmed)
+        ..off('order.items_updated', handleItemsUpdated)
+        ..off('order.deleted', handleDeleted)
         ..off('orders.updated', handleUpdated)
         ..dispose();
       socket = null;
@@ -81,6 +104,9 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
             debugPrint(
               'Delivery socket connected: ${AppEnv.ordersSocketBaseUrl}',
             );
+            if (!controller.isClosed) {
+              controller.add(const DeliveryUpdate.synchronized());
+            }
           })
           ..onConnectError((error) {
             debugPrint('Delivery socket connection error: $error');
@@ -91,9 +117,12 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
           ..onDisconnect((reason) {
             debugPrint('Delivery socket disconnected: $reason');
           })
+          ..on('order.created', handleCreated)
           ..on('order.assigned', handleAssigned)
           ..on('order.updated', handleUpdated)
           ..on('order.price_confirmed', handlePriceConfirmed)
+          ..on('order.items_updated', handleItemsUpdated)
+          ..on('order.deleted', handleDeleted)
           ..on('orders.updated', handleUpdated)
           ..connect();
       },

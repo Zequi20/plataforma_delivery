@@ -70,14 +70,36 @@ class CourierDashboardState {
 class CourierDashboardViewModel
     extends AutoDisposeAsyncNotifier<CourierDashboardState> {
   static const Duration _locationSharingInterval = Duration(seconds: 15);
+  static const Duration _deliveryReconciliationDelay = Duration(
+    milliseconds: 300,
+  );
 
   StreamSubscription<DeliveryUpdate>? _deliveryUpdatesSubscription;
+  Timer? _deliveryReconciliationTimer;
   Timer? _locationSharingTimer;
   String? _locationSharingOrderId;
   bool _isPublishingLocation = false;
+  bool _isReconcilingDeliveries = false;
+  bool _reconcileDeliveriesAgain = false;
+  bool _isDisposed = false;
+  bool _disposeRegistered = false;
 
   @override
   Future<CourierDashboardState> build() async {
+    if (!_disposeRegistered) {
+      _disposeRegistered = true;
+      ref.onDispose(() {
+        _isDisposed = true;
+        _deliveryUpdatesSubscription?.cancel();
+        _deliveryReconciliationTimer?.cancel();
+        _locationSharingTimer?.cancel();
+      });
+    }
+
+    await _deliveryUpdatesSubscription?.cancel();
+    _deliveryUpdatesSubscription = null;
+    _deliveryReconciliationTimer?.cancel();
+
     final pendingUpdates = <DeliveryUpdate>[];
     final accessToken = ref.watch(
       authViewModelProvider.select((auth) => auth.accessToken),
@@ -89,39 +111,69 @@ class CourierDashboardViewModel
           .listen(
             (update) {
               final delivery = update.delivery;
-              if (update.kind == DeliveryUpdateKind.assigned) {
-                _addAssignmentNotification(delivery);
+              final removedDeliveryId = update.removedDeliveryId;
+              if (delivery != null) {
+                if (update.kind == DeliveryUpdateKind.assigned) {
+                  _addAssignmentNotification(delivery);
+                }
+                if (delivery.status == DeliveryTaskStatus.pickedUp) {
+                  _startLocationSharing(delivery.id);
+                } else if (delivery.status == DeliveryTaskStatus.delivered ||
+                    delivery.status == DeliveryTaskStatus.canceled) {
+                  _stopLocationSharing(delivery.id);
+                }
               }
-              if (delivery.status == DeliveryTaskStatus.pickedUp) {
-                _startLocationSharing(delivery.id);
-              } else if (delivery.status == DeliveryTaskStatus.delivered ||
-                  delivery.status == DeliveryTaskStatus.canceled) {
-                _stopLocationSharing(delivery.id);
+              if (removedDeliveryId != null) {
+                _stopLocationSharing(removedDeliveryId);
               }
               final current = state.asData?.value;
               if (current == null) {
                 pendingUpdates.add(update);
                 return;
               }
-              state = AsyncData(
-                current.copyWith(
-                  snapshot: current.snapshot.withDelivery(delivery),
-                ),
-              );
+              if (delivery != null) {
+                state = AsyncData(
+                  current.copyWith(
+                    snapshot: current.snapshot.withDelivery(delivery),
+                  ),
+                );
+              } else if (removedDeliveryId != null) {
+                state = AsyncData(
+                  current.copyWith(
+                    snapshot: current.snapshot.withoutDelivery(
+                      removedDeliveryId,
+                    ),
+                  ),
+                );
+              }
+              if (update.requiresRefresh) {
+                _scheduleDeliveryReconciliation();
+              }
             },
             onError: (Object error, StackTrace stackTrace) {
               debugPrint('Delivery stream error: $error');
             },
           );
     }
-    ref.onDispose(() {
-      _deliveryUpdatesSubscription?.cancel();
-      _locationSharingTimer?.cancel();
-    });
-
     var snapshot = await _loadSnapshot();
+    var requiresRefresh = false;
     for (final update in pendingUpdates) {
-      snapshot = snapshot.withDelivery(update.delivery);
+      final delivery = update.delivery;
+      if (delivery != null) {
+        snapshot = snapshot.withDelivery(delivery);
+      } else if (update.removedDeliveryId != null) {
+        snapshot = snapshot.withoutDelivery(update.removedDeliveryId!);
+      }
+      requiresRefresh = requiresRefresh || update.requiresRefresh;
+    }
+    if (requiresRefresh) {
+      try {
+        snapshot = await _loadSnapshot();
+      } catch (error) {
+        debugPrint(
+          'Delivery reconciliation during startup failed: ${_messageFor(error)}',
+        );
+      }
     }
     _syncLocationSharing(snapshot);
     return CourierDashboardState(snapshot: snapshot);
@@ -389,6 +441,47 @@ class CourierDashboardViewModel
         .loadDashboard(courierId: _courierId);
   }
 
+  void _scheduleDeliveryReconciliation() {
+    if (_isDisposed) return;
+
+    _deliveryReconciliationTimer?.cancel();
+    _deliveryReconciliationTimer = Timer(_deliveryReconciliationDelay, () {
+      _deliveryReconciliationTimer = null;
+      unawaited(_reconcileDeliveries());
+    });
+  }
+
+  Future<void> _reconcileDeliveries() async {
+    if (_isDisposed) return;
+    if (_isReconcilingDeliveries) {
+      _reconcileDeliveriesAgain = true;
+      return;
+    }
+
+    _isReconcilingDeliveries = true;
+    try {
+      final snapshot = await _loadSnapshot();
+      if (_isDisposed) return;
+
+      final current = state.asData?.value;
+      if (current == null) {
+        _reconcileDeliveriesAgain = true;
+        return;
+      }
+
+      _syncLocationSharing(snapshot);
+      state = AsyncData(current.copyWith(snapshot: snapshot));
+    } catch (error) {
+      debugPrint('Delivery reconciliation failed: ${_messageFor(error)}');
+    } finally {
+      _isReconcilingDeliveries = false;
+      if (_reconcileDeliveriesAgain && !_isDisposed) {
+        _reconcileDeliveriesAgain = false;
+        _scheduleDeliveryReconciliation();
+      }
+    }
+  }
+
   String? get _courierId {
     return ref.read(authViewModelProvider).user?.courierId;
   }
@@ -458,6 +551,32 @@ extension on CourierDashboardSnapshot {
       0,
       (total, item) => total + (item.earningsAmount ?? 0),
     );
+    return CourierDashboardSnapshot(
+      shift: shift.copyWith(
+        todayDeliveries: completed.length,
+        todayEarnings: earnings,
+      ),
+      assignedDeliveries: List<DeliveryTask>.unmodifiable(assigned),
+      completedDeliveries: List<DeliveryTask>.unmodifiable(completed),
+      cancelledDeliveries: List<DeliveryTask>.unmodifiable(cancelled),
+    );
+  }
+
+  CourierDashboardSnapshot withoutDelivery(String deliveryId) {
+    final assigned = assignedDeliveries
+        .where((delivery) => delivery.id != deliveryId)
+        .toList(growable: false);
+    final completed = completedDeliveries
+        .where((delivery) => delivery.id != deliveryId)
+        .toList(growable: false);
+    final cancelled = cancelledDeliveries
+        .where((delivery) => delivery.id != deliveryId)
+        .toList(growable: false);
+    final earnings = completed.fold<double>(
+      0,
+      (total, delivery) => total + (delivery.earningsAmount ?? 0),
+    );
+
     return CourierDashboardSnapshot(
       shift: shift.copyWith(
         todayDeliveries: completed.length,

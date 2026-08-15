@@ -13,10 +13,10 @@ final dioProvider = Provider<Dio>((ref) {
     dio.interceptors.add(
       LogInterceptor(
         request: true,
-        requestHeader: true,
+        requestHeader: false,
         requestBody: false,
         responseHeader: false,
-        responseBody: true,
+        responseBody: false,
         error: true,
         logPrint: (object) => debugPrint(object.toString()),
       ),

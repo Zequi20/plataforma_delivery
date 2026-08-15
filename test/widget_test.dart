@@ -49,6 +49,7 @@ void main() {
         child: const Y4PidoRepartidorApp(),
       ),
     );
+    await tester.pumpAndSettle();
 
     expect(find.text('Pedidos Repartidor'), findsOneWidget);
 
@@ -58,7 +59,7 @@ void main() {
     );
     await tester.enterText(
       find.byKey(const ValueKey('login_password')),
-      '1234',
+      '12345678',
     );
     await tester.tap(find.byKey(const ValueKey('login_button')));
     await tester.pumpAndSettle();

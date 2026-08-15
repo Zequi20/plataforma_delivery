@@ -346,6 +346,16 @@ class AuthGate extends ConsumerWidget {
     final authState = ref.watch(authViewModelProvider);
     final user = authState.user;
 
+    if (authState.isInitializing) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(
+            key: ValueKey('auth_session_loading'),
+          ),
+        ),
+      );
+    }
+
     if (!authState.isAuthenticated || user == null) {
       return const LoginPage();
     }

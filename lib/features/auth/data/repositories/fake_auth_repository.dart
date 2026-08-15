@@ -14,6 +14,9 @@ class FakeAuthRepository implements AuthRepository {
   String? get accessToken => null;
 
   @override
+  Stream<AuthSession?> get sessionChanges => const Stream<AuthSession?>.empty();
+
+  @override
   Future<AuthSession?> login({
     required String email,
     required String password,
@@ -41,4 +44,10 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> logout() async {
     return;
   }
+
+  @override
+  Future<AuthSession?> refreshSession() async => null;
+
+  @override
+  Future<AuthSession?> restoreSession() async => null;
 }
