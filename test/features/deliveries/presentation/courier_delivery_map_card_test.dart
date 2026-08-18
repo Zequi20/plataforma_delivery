@@ -97,4 +97,66 @@ void main() {
     expect(mapLauncher.destinationLatitude, -25.2924);
     expect(mapLauncher.destinationLongitude, -57.5931);
   });
+
+  testWidgets('custom delivery maps and opens only places A and B', (
+    tester,
+  ) async {
+    final courierLocation = DeviceLocationResult(
+      latitude: -25.28646,
+      longitude: -57.647,
+      accuracyMeters: 8,
+      capturedAt: DateTime.utc(2026, 7, 20, 12),
+    );
+    final mapLauncher = _RecordingMapLauncher();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          deliveriesRepositoryProvider.overrideWithValue(
+            FakeDeliveriesRepository(artificialDelay: Duration.zero),
+          ),
+          deviceLocationServiceProvider.overrideWithValue(
+            _FixedLocationService(courierLocation),
+          ),
+          externalMapLauncherProvider.overrideWithValue(mapLauncher),
+        ],
+        child: const MaterialApp(home: CourierShellPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Negocio externo X').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final markerLayer = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
+    expect(
+      markerLayer.markers.map((marker) => marker.key),
+      containsAll(const [
+        ValueKey('custom_place_a_marker'),
+        ValueKey('custom_place_b_marker'),
+      ]),
+    );
+    expect(
+      markerLayer.markers.map((marker) => marker.key),
+      isNot(contains(const ValueKey('courier_location_marker'))),
+    );
+    expect(find.text('Lugar A'), findsOneWidget);
+    expect(find.text('Lugar B'), findsOneWidget);
+
+    final button = find.byKey(const ValueKey('open_google_maps_button'));
+    await Scrollable.ensureVisible(
+      tester.element(button),
+      alignment: 0.25,
+      duration: Duration.zero,
+    );
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+
+    expect(mapLauncher.originLatitude, -25.2822);
+    expect(mapLauncher.originLongitude, -57.6351);
+    expect(mapLauncher.destinationLatitude, -25.29);
+    expect(mapLauncher.destinationLongitude, -57.62);
+  });
 }

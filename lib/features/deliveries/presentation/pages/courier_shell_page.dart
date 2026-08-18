@@ -1751,12 +1751,28 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
     required DeliveryTask delivery,
     required DeviceLocationResult? courierLocation,
   }) async {
+    final originLatitude = delivery.isCustom
+        ? delivery.pickup.latitude
+        : courierLocation?.latitude;
+    final originLongitude = delivery.isCustom
+        ? delivery.pickup.longitude
+        : courierLocation?.longitude;
     final destinationLatitude = delivery.dropoff.latitude;
     final destinationLongitude = delivery.dropoff.longitude;
-    if (!_areValidCoordinates(destinationLatitude, destinationLongitude)) {
+    final hasValidDestination = _areValidCoordinates(
+      destinationLatitude,
+      destinationLongitude,
+    );
+    final hasValidCustomOrigin = _areValidCoordinates(
+      originLatitude,
+      originLongitude,
+    );
+    if (!hasValidDestination || (delivery.isCustom && !hasValidCustomOrigin)) {
       AppToast.show(
         context,
-        message: 'Este pedido no tiene coordenadas válidas para abrir la ruta.',
+        message: delivery.isCustom
+            ? 'Este pedido no tiene coordenadas válidas para los lugares A y B.'
+            : 'Este pedido no tiene coordenadas válidas para abrir la ruta.',
         type: AppToastType.error,
       );
       return;
@@ -1766,8 +1782,8 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
       final wasOpened = await ref
           .read(externalMapLauncherProvider)
           .openDirections(
-            originLatitude: courierLocation?.latitude,
-            originLongitude: courierLocation?.longitude,
+            originLatitude: originLatitude,
+            originLongitude: originLongitude,
             destinationLatitude: destinationLatitude!,
             destinationLongitude: destinationLongitude!,
           );
@@ -1927,7 +1943,11 @@ class _DeliveryMapCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final hasCustomerLocation = _areValidCoordinates(
+    final hasPickupLocation = _areValidCoordinates(
+      delivery.pickup.latitude,
+      delivery.pickup.longitude,
+    );
+    final hasDropoffLocation = _areValidCoordinates(
       delivery.dropoff.latitude,
       delivery.dropoff.longitude,
     );
@@ -1937,6 +1957,13 @@ class _DeliveryMapCard extends StatelessWidget {
           courierLocation!.latitude,
           courierLocation!.longitude,
         );
+    final hasOriginLocation = delivery.isCustom
+        ? hasPickupLocation
+        : hasCourierLocation;
+    final hasAnyMapLocation = hasOriginLocation || hasDropoffLocation;
+    final canOpenGoogleMaps = delivery.isCustom
+        ? hasPickupLocation && hasDropoffLocation
+        : hasDropoffLocation;
 
     return Card(
       key: const ValueKey('delivery_map_card'),
@@ -1953,27 +1980,33 @@ class _DeliveryMapCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            if (hasCustomerLocation || hasCourierLocation) ...[
+            if (hasAnyMapLocation) ...[
               CourierDeliveryMap(
                 courierLocation: courierLocation,
-                customerLocation: delivery.dropoff,
+                pickupLocation: delivery.pickup,
+                dropoffLocation: delivery.dropoff,
+                isCustom: delivery.isCustom,
               ),
               const SizedBox(height: AppSpacing.md),
               Wrap(
                 spacing: AppSpacing.lg,
                 runSpacing: AppSpacing.sm,
                 children: [
-                  if (hasCourierLocation)
+                  if (hasOriginLocation)
                     _MapLegendItem(
-                      icon: Icons.delivery_dining_rounded,
+                      icon: delivery.isCustom
+                          ? Icons.looks_one_outlined
+                          : Icons.delivery_dining_rounded,
                       color: scheme.primary,
-                      label: 'Tu ubicación',
+                      label: delivery.isCustom ? 'Lugar A' : 'Tu ubicación',
                     ),
-                  if (hasCustomerLocation)
+                  if (hasDropoffLocation)
                     _MapLegendItem(
-                      icon: Icons.person_pin_circle_rounded,
+                      icon: delivery.isCustom
+                          ? Icons.looks_two_outlined
+                          : Icons.person_pin_circle_rounded,
                       color: scheme.tertiary,
-                      label: 'Cliente',
+                      label: delivery.isCustom ? 'Lugar B' : 'Cliente',
                     ),
                 ],
               ),
@@ -1982,7 +2015,7 @@ class _DeliveryMapCard extends StatelessWidget {
                 'No hay coordenadas disponibles para mostrar el mapa.',
                 style: theme.textTheme.bodyMedium,
               ),
-            if (isCourierLocationLoading) ...[
+            if (!delivery.isCustom && isCourierLocationLoading) ...[
               const SizedBox(height: AppSpacing.md),
               const Row(
                 children: [
@@ -1994,7 +2027,7 @@ class _DeliveryMapCard extends StatelessWidget {
                   Expanded(child: Text('Obteniendo tu ubicación...')),
                 ],
               ),
-            ] else if (courierLocationError != null) ...[
+            ] else if (!delivery.isCustom && courierLocationError != null) ...[
               const SizedBox(height: AppSpacing.md),
               Text(
                 _locationErrorMessage(courierLocationError!),
@@ -2008,7 +2041,16 @@ class _DeliveryMapCard extends StatelessWidget {
                 label: const Text('Reintentar ubicación'),
               ),
             ],
-            if (!hasCustomerLocation) ...[
+            if (delivery.isCustom &&
+                (!hasPickupLocation || !hasDropoffLocation)) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'El pedido debe incluir coordenadas válidas para los lugares A y B.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ] else if (!delivery.isCustom && !hasDropoffLocation) ...[
               const SizedBox(height: AppSpacing.md),
               Text(
                 'El pedido no incluye las coordenadas del cliente.',
@@ -2022,9 +2064,13 @@ class _DeliveryMapCard extends StatelessWidget {
               width: double.infinity,
               child: FilledButton.icon(
                 key: const ValueKey('open_google_maps_button'),
-                onPressed: hasCustomerLocation ? onOpenGoogleMaps : null,
+                onPressed: canOpenGoogleMaps ? onOpenGoogleMaps : null,
                 icon: const Icon(Icons.directions_outlined),
-                label: const Text('Abrir con Google Maps'),
+                label: Text(
+                  delivery.isCustom
+                      ? 'Ver lugares A y B en Google Maps'
+                      : 'Abrir con Google Maps',
+                ),
               ),
             ),
           ],

@@ -23,7 +23,8 @@ void main() {
     await tester.pumpWidget(
       _TestApp(
         courierLocation: courierLocation,
-        customerLocation: customerLocation,
+        pickupLocation: const DeliveryLocation(address: 'Comercio'),
+        dropoffLocation: customerLocation,
       ),
     );
     await tester.pump();
@@ -60,7 +61,8 @@ void main() {
     await tester.pumpWidget(
       _TestApp(
         courierLocation: firstLocation,
-        customerLocation: customerLocation,
+        pickupLocation: const DeliveryLocation(address: 'Comercio'),
+        dropoffLocation: customerLocation,
       ),
     );
     await tester.pump();
@@ -68,7 +70,8 @@ void main() {
     await tester.pumpWidget(
       _TestApp(
         courierLocation: nextLocation,
-        customerLocation: customerLocation,
+        pickupLocation: const DeliveryLocation(address: 'Comercio'),
+        dropoffLocation: customerLocation,
       ),
     );
     await tester.pump();
@@ -76,6 +79,43 @@ void main() {
     expect(
       _markerPoint(tester, 'courier_location_marker'),
       LatLng(nextLocation.latitude, nextLocation.longitude),
+    );
+  });
+
+  testWidgets('custom delivery shows only place A and place B', (tester) async {
+    const pickupLocation = DeliveryLocation(
+      address: 'Lugar A',
+      latitude: -25.2822,
+      longitude: -57.6351,
+    );
+    const dropoffLocation = DeliveryLocation(
+      address: 'Lugar B',
+      latitude: -25.29,
+      longitude: -57.62,
+    );
+
+    await tester.pumpWidget(
+      const _TestApp(
+        courierLocation: null,
+        pickupLocation: pickupLocation,
+        dropoffLocation: dropoffLocation,
+        isCustom: true,
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      _markerPoint(tester, 'custom_place_a_marker'),
+      const LatLng(-25.2822, -57.6351),
+    );
+    expect(
+      _markerPoint(tester, 'custom_place_b_marker'),
+      const LatLng(-25.29, -57.62),
+    );
+    expect(find.byKey(const ValueKey('courier_location_marker')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('customer_location_marker')),
+      findsNothing,
     );
   });
 }
@@ -102,11 +142,15 @@ DeviceLocationResult _courierLocation({
 class _TestApp extends StatelessWidget {
   const _TestApp({
     required this.courierLocation,
-    required this.customerLocation,
+    required this.pickupLocation,
+    required this.dropoffLocation,
+    this.isCustom = false,
   });
 
-  final DeviceLocationResult courierLocation;
-  final DeliveryLocation customerLocation;
+  final DeviceLocationResult? courierLocation;
+  final DeliveryLocation pickupLocation;
+  final DeliveryLocation dropoffLocation;
+  final bool isCustom;
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +158,9 @@ class _TestApp extends StatelessWidget {
       home: Scaffold(
         body: CourierDeliveryMap(
           courierLocation: courierLocation,
-          customerLocation: customerLocation,
+          pickupLocation: pickupLocation,
+          dropoffLocation: dropoffLocation,
+          isCustom: isCustom,
         ),
       ),
     );

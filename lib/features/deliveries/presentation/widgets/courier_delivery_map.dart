@@ -9,11 +9,15 @@ class CourierDeliveryMap extends StatefulWidget {
   const CourierDeliveryMap({
     super.key,
     required this.courierLocation,
-    required this.customerLocation,
+    required this.pickupLocation,
+    required this.dropoffLocation,
+    required this.isCustom,
   });
 
   final DeviceLocationResult? courierLocation;
-  final DeliveryLocation customerLocation;
+  final DeliveryLocation pickupLocation;
+  final DeliveryLocation dropoffLocation;
+  final bool isCustom;
 
   @override
   State<CourierDeliveryMap> createState() => _CourierDeliveryMapState();
@@ -25,20 +29,26 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
   late final MapController _mapController;
   bool _isMapReady = false;
 
-  LatLng? get _courierPoint {
+  LatLng? get _originPoint {
+    if (widget.isCustom) {
+      return _validPoint(
+        widget.pickupLocation.latitude,
+        widget.pickupLocation.longitude,
+      );
+    }
     final location = widget.courierLocation;
     if (location == null) return null;
     return _validPoint(location.latitude, location.longitude);
   }
 
-  LatLng? get _customerPoint {
+  LatLng? get _destinationPoint {
     return _validPoint(
-      widget.customerLocation.latitude,
-      widget.customerLocation.longitude,
+      widget.dropoffLocation.latitude,
+      widget.dropoffLocation.longitude,
     );
   }
 
-  LatLng? get _initialCenter => _courierPoint ?? _customerPoint;
+  LatLng? get _initialCenter => _originPoint ?? _destinationPoint;
 
   @override
   void initState() {
@@ -54,12 +64,20 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
             widget.courierLocation?.latitude ||
         oldWidget.courierLocation?.longitude !=
             widget.courierLocation?.longitude;
-    final customerDidMove =
-        oldWidget.customerLocation.latitude !=
-            widget.customerLocation.latitude ||
-        oldWidget.customerLocation.longitude !=
-            widget.customerLocation.longitude;
-    if ((!courierDidMove && !customerDidMove) || !_isMapReady) return;
+    final pickupDidMove =
+        oldWidget.pickupLocation.latitude != widget.pickupLocation.latitude ||
+        oldWidget.pickupLocation.longitude != widget.pickupLocation.longitude;
+    final dropoffDidMove =
+        oldWidget.dropoffLocation.latitude != widget.dropoffLocation.latitude ||
+        oldWidget.dropoffLocation.longitude != widget.dropoffLocation.longitude;
+    final mapModeChanged = oldWidget.isCustom != widget.isCustom;
+    if ((!courierDidMove &&
+            !pickupDidMove &&
+            !dropoffDidMove &&
+            !mapModeChanged) ||
+        !_isMapReady) {
+      return;
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _isMapReady) _showLocations();
@@ -67,9 +85,9 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
   }
 
   void _showLocations() {
-    final courierPoint = _courierPoint;
-    final customerPoint = _customerPoint;
-    final points = <LatLng>[?courierPoint, ?customerPoint];
+    final originPoint = _originPoint;
+    final destinationPoint = _destinationPoint;
+    final points = <LatLng>[?originPoint, ?destinationPoint];
     if (points.isEmpty) return;
     if (points.length == 1) {
       _mapController.move(points.single, _mapController.camera.zoom);
@@ -95,16 +113,18 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final courierPoint = _courierPoint;
-    final customerPoint = _customerPoint;
+    final originPoint = _originPoint;
+    final destinationPoint = _destinationPoint;
     final initialCenter = _initialCenter;
     if (initialCenter == null) {
       return const SizedBox.shrink();
     }
 
     return Semantics(
-      label: courierPoint == null || customerPoint == null
+      label: originPoint == null || destinationPoint == null
           ? 'Mapa con una ubicación de la entrega'
+          : widget.isCustom
+          ? 'Mapa con los lugares A y B del pedido'
           : 'Mapa con las ubicaciones del repartidor y del cliente',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -121,7 +141,7 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
               keepAlive: true,
               onMapReady: () {
                 _isMapReady = true;
-                if (courierPoint != null && customerPoint != null) {
+                if (originPoint != null && destinationPoint != null) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted && _isMapReady) _showLocations();
                   });
@@ -135,62 +155,42 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
               ),
               MarkerLayer(
                 markers: [
-                  if (courierPoint != null)
+                  if (originPoint != null)
                     Marker(
-                      key: const ValueKey('courier_location_marker'),
-                      point: courierPoint,
+                      key: ValueKey(
+                        widget.isCustom
+                            ? 'custom_place_a_marker'
+                            : 'courier_location_marker',
+                      ),
+                      point: originPoint,
                       width: 52,
                       height: 52,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: colorScheme.onPrimary,
-                            width: 3,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: colorScheme.shadow.withValues(alpha: 0.24),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.delivery_dining_rounded,
-                          color: colorScheme.onPrimary,
-                          size: 28,
-                        ),
+                      child: _MapMarkerBadge(
+                        label: widget.isCustom ? 'Lugar A' : 'Tu ubicación',
+                        backgroundColor: colorScheme.primary,
+                        foregroundColor: colorScheme.onPrimary,
+                        symbol: widget.isCustom ? 'A' : null,
+                        icon: Icons.delivery_dining_rounded,
+                        iconSize: 28,
                       ),
                     ),
-                  if (customerPoint != null)
+                  if (destinationPoint != null)
                     Marker(
-                      key: const ValueKey('customer_location_marker'),
-                      point: customerPoint,
+                      key: ValueKey(
+                        widget.isCustom
+                            ? 'custom_place_b_marker'
+                            : 'customer_location_marker',
+                      ),
+                      point: destinationPoint,
                       width: 48,
                       height: 48,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colorScheme.tertiaryContainer,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: colorScheme.onTertiaryContainer,
-                            width: 3,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: colorScheme.shadow.withValues(alpha: 0.24),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.person_pin_circle_rounded,
-                          color: colorScheme.onTertiaryContainer,
-                          size: 27,
-                        ),
+                      child: _MapMarkerBadge(
+                        label: widget.isCustom ? 'Lugar B' : 'Cliente',
+                        backgroundColor: colorScheme.tertiaryContainer,
+                        foregroundColor: colorScheme.onTertiaryContainer,
+                        symbol: widget.isCustom ? 'B' : null,
+                        icon: Icons.person_pin_circle_rounded,
+                        iconSize: 27,
                       ),
                     ),
                 ],
@@ -222,6 +222,57 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MapMarkerBadge extends StatelessWidget {
+  const _MapMarkerBadge({
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.icon,
+    required this.iconSize,
+    this.symbol,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final IconData icon;
+  final double iconSize;
+  final String? symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: label,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          shape: BoxShape.circle,
+          border: Border.all(color: foregroundColor, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: theme.colorScheme.shadow.withValues(alpha: 0.24),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: symbol == null
+            ? Icon(icon, color: foregroundColor, size: iconSize)
+            : Center(
+                child: Text(
+                  symbol!,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: foregroundColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
       ),
     );
   }
