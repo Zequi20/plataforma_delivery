@@ -1,6 +1,6 @@
-# y4pido_repartidor
+# routeqo Repartidor
 
-Plantilla Flutter para el portal mobile del repartidor de Y4Pido.
+Portal mobile de routeqo para repartidores.
 
 Incluye:
 

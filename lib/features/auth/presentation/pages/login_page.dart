@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/ui/routeqo_theme.dart';
 import '../../../../core/widgets/generic_error_dialog.dart';
+import '../../../../core/widgets/routeqo_brand.dart';
 import '../../domain/entities/app_role.dart';
 import '../viewmodels/auth_viewmodel.dart';
 
@@ -121,14 +123,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Pedidos Repartidor',
+                                  'Iniciar sesión',
                                   style: Theme.of(
                                     context,
                                   ).textTheme.headlineSmall,
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Gestiona rutas, retiros y entregas desde un solo turno.',
+                                  'Ingresá con tu cuenta de repartidor para continuar.',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
                                         color: Theme.of(
@@ -175,7 +177,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                             strokeWidth: 2,
                                             valueColor:
                                                 AlwaysStoppedAnimation<Color>(
-                                                  scheme.onSurfaceVariant,
+                                                  scheme.onPrimary,
                                                 ),
                                           ),
                                         )
@@ -203,39 +205,30 @@ class _CompactHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
 
     return Material(
-      color: scheme.surface,
+      color: RouteqoColors.ink,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: const BorderSide(color: RouteqoColors.darkBorderSoft),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: SizedBox(
-                width: 32,
-                height: 32,
-                child: Icon(
-                  Icons.delivery_dining_outlined,
-                  color: scheme.primary,
-                  size: 18,
-                ),
-              ),
+            const RouteqoBrandLockup(
+              suffix: 'Repartidor',
+              markSize: 32,
+              framedMark: false,
+              foregroundColor: RouteqoColors.paper,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Tu turno de entregas, claro y en vivo',
-                style: theme.textTheme.bodyMedium,
+            const SizedBox(height: 10),
+            Text(
+              'Tu turno de entregas, claro y en vivo',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: RouteqoColors.darkMuted,
               ),
             ),
           ],
@@ -250,44 +243,36 @@ class _HeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
     return Material(
-      color: scheme.surface,
+      color: RouteqoColors.ink,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: const BorderSide(color: RouteqoColors.darkBorderSoft),
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: SizedBox(
-                width: 42,
-                height: 42,
-                child: Icon(
-                  Icons.delivery_dining_outlined,
-                  color: scheme.primary,
-                  size: 24,
-                ),
-              ),
+            const RouteqoBrandLockup(
+              suffix: 'Repartidor',
+              markSize: 42,
+              framedMark: false,
+              foregroundColor: RouteqoColors.paper,
             ),
             const SizedBox(height: 14),
             Text(
-              'Entregas listas para salir',
-              style: theme.textTheme.headlineSmall,
+              'Portal repartidor',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: RouteqoColors.paper,
+              ),
             ),
             const SizedBox(height: 10),
             Text(
-              'Acepta pedidos, avanza estados y mantén tu ubicación actualizada.',
+              'Aceptá pedidos, avanzá estados y mantené tu ubicación actualizada.',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+                color: RouteqoColors.darkMuted,
               ),
             ),
           ],

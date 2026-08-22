@@ -1,11 +1,11 @@
 {
-    "name": "Pedidos Repartidor",
-    "short_name": "Pedidos Repartidor",
+    "name": "routeqo Repartidor",
+    "short_name": "routeqo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#FCFCFC",
-    "theme_color": "#E53935",
-    "description": "Portal mobile del repartidor de Pedidos.",
+    "background_color": "#101828",
+    "theme_color": "#101828",
+    "description": "Portal mobile de routeqo para repartidores.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

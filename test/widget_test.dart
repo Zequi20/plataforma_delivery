@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y4pido_repartidor/app/y4pido_repartidor_app.dart';
 import 'package:y4pido_repartidor/core/location/device_location_service.dart';
+import 'package:y4pido_repartidor/core/widgets/routeqo_brand.dart';
 import 'package:y4pido_repartidor/features/auth/data/repositories/fake_auth_repository.dart';
 import 'package:y4pido_repartidor/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:y4pido_repartidor/features/deliveries/data/repositories/fake_deliveries_repository.dart';
@@ -51,7 +52,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Pedidos Repartidor'), findsOneWidget);
+    expect(find.byType(RouteqoBrandLockup), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('login_email')),
@@ -64,7 +65,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('login_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Portal repartidor'), findsOneWidget);
+    expect(find.byType(RouteqoBrandLockup), findsOneWidget);
     expect(find.textContaining('Hola, Courier'), findsOneWidget);
     expect(find.textContaining('Pizza Norte'), findsOneWidget);
     final container = ProviderScope.containerOf(

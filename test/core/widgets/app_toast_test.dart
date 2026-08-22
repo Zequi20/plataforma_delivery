@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:y4pido_repartidor/core/ui/routeqo_theme.dart';
 import 'package:y4pido_repartidor/core/widgets/app_toast.dart';
 
 void main() {
   for (final brightness in Brightness.values) {
     test('toast theme follows the $brightness color scheme', () {
       final colorScheme = ColorScheme.fromSeed(
-        seedColor: const Color(0xFFE53935),
+        seedColor: RouteqoColors.blue,
         brightness: brightness,
       );
       final textTheme = ThemeData(
@@ -32,7 +33,7 @@ void main() {
       tester,
     ) async {
       final colorScheme = ColorScheme.fromSeed(
-        seedColor: const Color(0xFFE53935),
+        seedColor: RouteqoColors.blue,
         brightness: brightness,
       );
       final baseTheme = ThemeData(useMaterial3: true, colorScheme: colorScheme);

@@ -132,10 +132,7 @@ abstract final class AppToast {
   static Color _accentColor(ColorScheme colorScheme, AppToastType type) {
     return switch (type) {
       AppToastType.info => colorScheme.primary,
-      AppToastType.success =>
-        colorScheme.brightness == Brightness.dark
-            ? const Color(0xFF86D98C)
-            : const Color(0xFF2E7D32),
+      AppToastType.success => colorScheme.tertiary,
       AppToastType.error => colorScheme.error,
     };
   }

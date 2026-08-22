@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/location/device_location_service.dart';
 import '../../../../core/location/external_map_launcher.dart';
 import '../../../../core/ui/app_tokens.dart';
+import '../../../../core/ui/routeqo_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_bottom_action_bar.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../../../core/widgets/app_shimmer_placeholder.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/routeqo_brand.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../notifications/domain/entities/app_notification.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
@@ -95,7 +97,7 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Portal repartidor'),
+        title: const RouteqoBrandLockup(suffix: 'Repartidor', markSize: 32),
         actions: [
           _NotificationsPreviewButton(
             onViewAll: () =>
@@ -451,33 +453,23 @@ class _CourierDrawerHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 28, 28, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: scheme.primaryContainer,
-            foregroundColor: scheme.primary,
-            child: const Icon(Icons.local_shipping_outlined),
+          const RouteqoBrandLockup(
+            suffix: 'Repartidor',
+            markSize: 48,
+            foregroundColor: RouteqoColors.paper,
+            framedMark: false,
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Pedidos Repartidor',
-            style: theme.textTheme.titleMedium,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
             email ?? 'Sesion activa',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: RouteqoColors.darkMuted),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
