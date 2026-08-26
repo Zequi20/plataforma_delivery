@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'delivery_location.dart';
+import 'delivery_task_item.dart';
 import 'delivery_task_status.dart';
 
 @immutable
@@ -15,6 +16,7 @@ class DeliveryTask {
     required this.dropoff,
     required this.itemsCount,
     required this.currency,
+    this.items = const <DeliveryTaskItem>[],
     this.distanceKm,
     this.earningsAmount,
     this.createdAt,
@@ -39,6 +41,7 @@ class DeliveryTask {
   final DeliveryLocation dropoff;
   final int itemsCount;
   final String currency;
+  final List<DeliveryTaskItem> items;
   final double? distanceKm;
   final double? earningsAmount;
   final DateTime? createdAt;
@@ -68,6 +71,7 @@ class DeliveryTask {
     DeliveryLocation? dropoff,
     int? itemsCount,
     String? currency,
+    List<DeliveryTaskItem>? items,
     double? distanceKm,
     double? earningsAmount,
     DateTime? createdAt,
@@ -92,6 +96,7 @@ class DeliveryTask {
       dropoff: dropoff ?? this.dropoff,
       itemsCount: itemsCount ?? this.itemsCount,
       currency: currency ?? this.currency,
+      items: items ?? this.items,
       distanceKm: distanceKm ?? this.distanceKm,
       earningsAmount: earningsAmount ?? this.earningsAmount,
       createdAt: createdAt ?? this.createdAt,

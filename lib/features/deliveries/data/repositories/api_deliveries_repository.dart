@@ -11,6 +11,7 @@ import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
+import '../../domain/entities/delivery_task_item.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../../domain/entities/delivery_update.dart';
 import '../../domain/repositories/deliveries_repository.dart';
@@ -352,6 +353,10 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
         json;
     final code =
         _readString(json, const ['code', 'number', 'shortId']) ?? '#$id';
+    final items = _readItems(json)
+        .map(_mapDeliveryItem)
+        .whereType<DeliveryTaskItem>()
+        .toList(growable: false);
 
     return DeliveryTask(
       id: id,
@@ -377,8 +382,9 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       ),
       itemsCount:
           _readInt(json, const ['itemsCount', 'itemCount', 'totalItems']) ??
-          (isCustom ? 1 : _readItems(json).length),
+          (isCustom ? 1 : items.length),
       currency: _readString(json, const ['currency']) ?? 'PYG',
+      items: items,
       distanceKm: _readDouble(json, const ['distanceKm', 'distance']),
       earningsAmount: _readDouble(json, const [
         'courierFee',
@@ -404,9 +410,67 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       ]),
       contactPhone: _readString(customRequest, const ['contactPhone']),
       estimatedDeliveryCost: _readDouble(json, const ['estimatedDeliveryCost']),
-      finalTotal: _readDouble(json, const ['total', 'totalAmount']),
+      finalTotal:
+          _readDouble(json, const [
+            'total',
+            'totalAmount',
+            'amount',
+            'orderTotal',
+          ]) ??
+          _calculateItemsTotal(items),
       priceStatus: _readString(json, const ['priceStatus']) ?? 'CONFIRMED',
     );
+  }
+
+  DeliveryTaskItem? _mapDeliveryItem(Object? value) {
+    final json = _asMap(value);
+    if (json == null) return null;
+
+    final productId = _readString(json, const [
+      'productId',
+      'product_id',
+      'id',
+    ]);
+    if (productId == null) return null;
+
+    final quantity = _readInt(json, const ['quantity', 'qty', 'count']) ?? 1;
+    if (quantity <= 0) return null;
+
+    final unitPrice = _readDouble(json, const [
+      'unitPrice',
+      'price',
+      'unit_amount',
+    ]);
+    final lineTotal = _readDouble(json, const [
+      'lineTotal',
+      'subtotal',
+      'amount',
+    ]);
+
+    return DeliveryTaskItem(
+      productId: productId,
+      name:
+          _readString(json, const ['productName', 'name', 'title']) ??
+          'Producto #$productId',
+      quantity: quantity,
+      sku: _readString(json, const ['sku']),
+      unitPrice: unitPrice,
+      lineTotal: lineTotal,
+    );
+  }
+
+  double? _calculateItemsTotal(List<DeliveryTaskItem> items) {
+    var total = 0.0;
+    var hasEveryLineTotal = items.isNotEmpty;
+    for (final item in items) {
+      final lineTotal = item.resolvedLineTotal;
+      if (lineTotal == null) {
+        hasEveryLineTotal = false;
+        break;
+      }
+      total += lineTotal;
+    }
+    return hasEveryLineTotal ? total : null;
   }
 
   DeliveryLocation _mapLocation(

@@ -603,6 +603,8 @@ extension on CourierDashboardSnapshot {
     DeliveryTask existing,
     DeliveryTask incoming,
   ) {
+    final shouldPreserveItems =
+        incoming.items.isEmpty && existing.items.isNotEmpty;
     return incoming.copyWith(
       merchantName: incoming.merchantName == 'Comercio'
           ? existing.merchantName
@@ -631,6 +633,10 @@ extension on CourierDashboardSnapshot {
       estimatedDeliveryCost:
           incoming.estimatedDeliveryCost ?? existing.estimatedDeliveryCost,
       finalTotal: incoming.finalTotal ?? existing.finalTotal,
+      itemsCount: shouldPreserveItems
+          ? existing.itemsCount
+          : incoming.itemsCount,
+      items: shouldPreserveItems ? existing.items : incoming.items,
       priceStatus: incoming.priceStatus,
     );
   }

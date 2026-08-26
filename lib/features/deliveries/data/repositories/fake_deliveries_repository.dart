@@ -5,6 +5,7 @@ import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
+import '../../domain/entities/delivery_task_item.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../../domain/entities/delivery_update.dart';
 import '../../domain/repositories/deliveries_repository.dart';
@@ -208,6 +209,23 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         ),
         itemsCount: 3,
         currency: 'PYG',
+        items: const <DeliveryTaskItem>[
+          DeliveryTaskItem(
+            productId: '101',
+            name: 'Pizza grande pepperoni',
+            quantity: 2,
+            sku: 'PIZZA-PEP-G',
+            unitPrice: 65000,
+          ),
+          DeliveryTaskItem(
+            productId: '205',
+            name: 'Gaseosa 1,5 L',
+            quantity: 1,
+            sku: 'BEBIDA-15',
+            unitPrice: 18000,
+          ),
+        ],
+        finalTotal: 148000,
         distanceKm: 4.2,
         earningsAmount: 12000,
         createdAt: now.subtract(const Duration(minutes: 18)),

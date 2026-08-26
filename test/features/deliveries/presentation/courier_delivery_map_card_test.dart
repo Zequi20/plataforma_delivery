@@ -39,7 +39,7 @@ class _RecordingMapLauncher implements ExternalMapLauncher {
 }
 
 void main() {
-  testWidgets('delivery detail shows both locations and opens Google Maps', (
+  testWidgets('delivery detail shows route, products and opens Google Maps', (
     tester,
   ) async {
     final courierLocation = DeviceLocationResult(
@@ -96,6 +96,27 @@ void main() {
     expect(mapLauncher.originLongitude, courierLocation.longitude);
     expect(mapLauncher.destinationLatitude, -25.2924);
     expect(mapLauncher.destinationLongitude, -57.5931);
+
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('order_summary_card')),
+      find.byType(ListView),
+      const Offset(0, -400),
+    );
+    await tester.pump();
+
+    expect(find.text('Productos'), findsOneWidget);
+    expect(find.text('Pizza grande pepperoni'), findsOneWidget);
+    expect(find.text('Cantidad: 2'), findsOneWidget);
+    expect(find.text('₲ 65.000 c/u'), findsOneWidget);
+    expect(find.text('Subtotal: ₲ 130.000'), findsOneWidget);
+    expect(find.text('Total del pedido'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('order_summary_card')),
+        matching: find.text('₲ 148.000'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('custom delivery maps and opens only places A and B', (

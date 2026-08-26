@@ -17,6 +17,7 @@ import '../../../notifications/presentation/viewmodels/notification_center_viewm
 import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
+import '../../domain/entities/delivery_task_item.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../viewmodels/courier_dashboard_viewmodel.dart';
 import '../widgets/courier_delivery_map.dart';
@@ -2317,6 +2318,7 @@ class _OrderSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
+      key: const ValueKey('order_summary_card'),
       child: Padding(
         padding: AppInsets.card,
         child: Column(
@@ -2324,6 +2326,30 @@ class _OrderSummaryCard extends StatelessWidget {
           children: [
             Text('Resumen del pedido', style: theme.textTheme.titleSmall),
             const SizedBox(height: AppSpacing.md),
+            if (!delivery.isCustom) ...[
+              Text('Productos', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.sm),
+              if (delivery.items.isEmpty)
+                Text(
+                  'El detalle de productos no está disponible para este pedido.',
+                  style: theme.textTheme.bodyMedium,
+                )
+              else
+                for (var index = 0; index < delivery.items.length; index++) ...[
+                  _OrderItemRow(
+                    item: delivery.items[index],
+                    currency: delivery.currency,
+                  ),
+                  if (index < delivery.items.length - 1)
+                    const Divider(height: 1),
+                ],
+              const Divider(height: AppSpacing.xl),
+              _OrderTotalRow(
+                total: delivery.finalTotal,
+                currency: delivery.currency,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
@@ -2344,16 +2370,112 @@ class _OrderSummaryCard extends StatelessWidget {
                 if (delivery.earningsAmount != null)
                   AppIconLabelPill(
                     icon: Icons.payments_outlined,
-                    label: _formatMoney(
-                      delivery.earningsAmount!,
-                      delivery.currency,
-                    ),
+                    label:
+                        'Ganancia: ${_formatMoney(delivery.earningsAmount!, delivery.currency)}',
                   ),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _OrderItemRow extends StatelessWidget {
+  const _OrderItemRow({required this.item, required this.currency});
+
+  final DeliveryTaskItem item;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final lineTotal = item.resolvedLineTotal;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: theme.textTheme.titleSmall),
+                if (item.sku != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'SKU ${item.sku}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Cantidad: ${item.quantity}',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  item.unitPrice == null
+                      ? 'Precio no disponible'
+                      : '${_formatMoney(item.unitPrice!, currency)} c/u',
+                  style: theme.textTheme.bodyMedium,
+                  textAlign: TextAlign.end,
+                ),
+                if (lineTotal != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Subtotal: ${_formatMoney(lineTotal, currency)}',
+                    style: theme.textTheme.titleSmall,
+                    textAlign: TextAlign.end,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrderTotalRow extends StatelessWidget {
+  const _OrderTotalRow({required this.total, required this.currency});
+
+  final double? total;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Text('Total del pedido', style: theme.textTheme.titleMedium),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Text(
+          total == null ? 'No disponible' : _formatMoney(total!, currency),
+          key: const ValueKey('order_total_amount'),
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+          textAlign: TextAlign.end,
+        ),
+      ],
     );
   }
 }

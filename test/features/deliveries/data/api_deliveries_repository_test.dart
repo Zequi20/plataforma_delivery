@@ -3,6 +3,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:y4pido_repartidor/features/deliveries/data/repositories/api_deliveries_repository.dart';
 
 void main() {
+  test('maps the product breakdown and authoritative order total', () async {
+    final repository = _repositoryFor(<String, Object?>{
+      'data': <Object?>[
+        <String, Object?>{
+          'id': 'order-products',
+          'status': 'ASSIGNED',
+          'currency': 'PYG',
+          'total': '60000',
+          'items': <Object?>[
+            <String, Object?>{
+              'productId': 101,
+              'sku': 'PIZZA-G',
+              'name': 'Pizza grande',
+              'quantity': 2,
+              'unitPrice': 24000,
+            },
+            <String, Object?>{
+              'productId': 202,
+              'name': 'Gaseosa',
+              'quantity': 1,
+              'unitPrice': '10000',
+            },
+          ],
+        },
+      ],
+    });
+
+    final snapshot = await repository.loadDashboard();
+    final delivery = snapshot.assignedDeliveries.single;
+
+    expect(delivery.itemsCount, 2);
+    expect(delivery.items, hasLength(2));
+    expect(delivery.items.first.productId, '101');
+    expect(delivery.items.first.name, 'Pizza grande');
+    expect(delivery.items.first.sku, 'PIZZA-G');
+    expect(delivery.items.first.quantity, 2);
+    expect(delivery.items.first.unitPrice, 24000);
+    expect(delivery.items.first.resolvedLineTotal, 48000);
+    expect(delivery.finalTotal, 60000);
+  });
+
   test('reads customer coordinates from a GPS delivery address', () async {
     final repository = _repositoryFor(<String, Object?>{
       'data': <Object?>[
