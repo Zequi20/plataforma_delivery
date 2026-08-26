@@ -80,6 +80,70 @@ void main() {
     expect(delivery.dropoff.latitude, isNull);
     expect(delivery.dropoff.longitude, isNull);
   });
+
+  test('maps product details, quantities, prices and order total', () async {
+    final repository = _repositoryFor(<String, Object?>{
+      'data': <Object?>[
+        <String, Object?>{
+          'id': 'order-5',
+          'status': 'ASSIGNED',
+          'currency': 'PYG',
+          'total': '105000',
+          'items': <Object?>[
+            <String, Object?>{
+              'productId': 1001,
+              'sku': 'PIZ-GRA',
+              'name': 'Pizza grande muzzarella',
+              'quantity': 2,
+              'unitPrice': 45000,
+            },
+            <String, Object?>{
+              'productId': 1002,
+              'name': 'Gaseosa 1,5 L',
+              'quantity': 1,
+              'unitPrice': '15000',
+            },
+          ],
+        },
+      ],
+    });
+
+    final snapshot = await repository.loadDashboard();
+    final delivery = snapshot.assignedDeliveries.single;
+
+    expect(delivery.itemsCount, 2);
+    expect(delivery.items, hasLength(2));
+    expect(delivery.items.first.productId, '1001');
+    expect(delivery.items.first.sku, 'PIZ-GRA');
+    expect(delivery.items.first.name, 'Pizza grande muzzarella');
+    expect(delivery.items.first.quantity, 2);
+    expect(delivery.items.first.unitPrice, 45000);
+    expect(delivery.items.first.lineTotal, 90000);
+    expect(delivery.finalTotal, 105000);
+  });
+
+  test('calculates total from items when legacy response omits it', () async {
+    final repository = _repositoryFor(<String, Object?>{
+      'data': <Object?>[
+        <String, Object?>{
+          'id': 'order-6',
+          'status': 'ASSIGNED',
+          'items': <Object?>[
+            <String, Object?>{
+              'productId': 1001,
+              'name': 'Producto',
+              'quantity': 3,
+              'unitPrice': 2500,
+            },
+          ],
+        },
+      ],
+    });
+
+    final snapshot = await repository.loadDashboard();
+
+    expect(snapshot.assignedDeliveries.single.finalTotal, 7500);
+  });
 }
 
 ApiDeliveriesRepository _repositoryFor(Object? payload) {

@@ -70,6 +70,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('delivery_map_card')),
+      250,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('delivery_details_list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+
     expect(find.byKey(const ValueKey('delivery_map_card')), findsOneWidget);
     final markerLayer = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
     expect(
