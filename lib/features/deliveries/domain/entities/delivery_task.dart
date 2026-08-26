@@ -10,6 +10,7 @@ class DeliveryTask {
     required this.id,
     required this.code,
     required this.status,
+    this.rawStatus,
     required this.merchantName,
     required this.customerName,
     required this.pickup,
@@ -35,6 +36,7 @@ class DeliveryTask {
   final String id;
   final String code;
   final DeliveryTaskStatus status;
+  final String? rawStatus;
   final String merchantName;
   final String customerName;
   final DeliveryLocation pickup;
@@ -65,6 +67,7 @@ class DeliveryTask {
     String? id,
     String? code,
     DeliveryTaskStatus? status,
+    String? rawStatus,
     String? merchantName,
     String? customerName,
     DeliveryLocation? pickup,
@@ -90,6 +93,7 @@ class DeliveryTask {
       id: id ?? this.id,
       code: code ?? this.code,
       status: status ?? this.status,
+      rawStatus: rawStatus ?? this.rawStatus,
       merchantName: merchantName ?? this.merchantName,
       customerName: customerName ?? this.customerName,
       pickup: pickup ?? this.pickup,

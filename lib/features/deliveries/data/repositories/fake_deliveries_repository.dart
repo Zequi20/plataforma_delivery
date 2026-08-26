@@ -53,6 +53,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
     final delivery = _find(orderId);
     final updated = delivery.copyWith(
       status: status,
+      rawStatus: status.apiValue,
       version: (delivery.version ?? 0) + 1,
     );
     _replace(updated);

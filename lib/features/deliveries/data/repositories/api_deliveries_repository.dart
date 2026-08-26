@@ -357,13 +357,17 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       json,
     ).map(_mapDeliveryItem).whereType<DeliveryItem>().toList(growable: false);
     final reportedTotal = _readDouble(json, const ['total', 'totalAmount']);
+    final rawStatus = _readString(json, const [
+      'status',
+      'orderStatus',
+      'deliveryStatus',
+    ]);
 
     return DeliveryTask(
       id: id,
       code: code.startsWith('#') ? code : '#$code',
-      status: deliveryTaskStatusFromRaw(
-        _readString(json, const ['status', 'orderStatus', 'deliveryStatus']),
-      ),
+      status: deliveryTaskStatusFromRaw(rawStatus),
+      rawStatus: rawStatus,
       merchantName:
           _readString(customOrigin, const ['label']) ??
           _readString(json, const ['merchantName', 'commerceName']) ??

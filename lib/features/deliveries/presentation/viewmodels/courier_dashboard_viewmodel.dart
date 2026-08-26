@@ -16,6 +16,7 @@ import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../../domain/entities/delivery_update.dart';
 import '../../domain/repositories/deliveries_repository.dart';
+import '../utils/delivery_status_presenter.dart';
 
 final deliveriesRepositoryProvider = Provider<DeliveriesRepository>((ref) {
   return ApiDeliveriesRepository(dio: ref.read(dioProvider));
@@ -180,13 +181,19 @@ class CourierDashboardViewModel
   }
 
   void _addAssignmentNotification(DeliveryTask delivery) {
+    final presentation = DeliveryStatusPresenter.presentation(
+      delivery.status,
+      rawStatus: delivery.rawStatus,
+    );
     ref
         .read(notificationCenterProvider.notifier)
         .add(
           AppNotification(
             id: courierAssignmentNotificationId(delivery.id),
-            title: 'Nuevo pedido asignado',
-            body: '${delivery.code} · ${delivery.merchantName}',
+            title: presentation.title,
+            body:
+                'Pedido ${delivery.code} de ${delivery.merchantName}. '
+                '${presentation.message}',
             receivedAt: DateTime.now(),
             source: courierAssignmentNotificationSource,
           ),

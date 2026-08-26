@@ -134,7 +134,10 @@ class DeliveryTaskCard extends StatelessWidget {
                       label: '${delivery.distanceKm!.toStringAsFixed(1)} km',
                       padding: AppInsets.pillCompact,
                     ),
-                  DeliveryStatusChip(status: delivery.status),
+                  DeliveryStatusChip(
+                    status: delivery.status,
+                    rawStatus: delivery.rawStatus,
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
@@ -241,7 +244,10 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
-                        DeliveryStatusChip(status: delivery.status),
+                        DeliveryStatusChip(
+                          status: delivery.status,
+                          rawStatus: delivery.rawStatus,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 3),

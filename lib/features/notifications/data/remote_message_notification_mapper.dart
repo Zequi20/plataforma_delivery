@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../domain/entities/app_notification.dart';
 import '../domain/notification_identity.dart';
+import 'notification_copy_resolver.dart';
 
 AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
   final title =
@@ -10,13 +11,24 @@ AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
   final body =
       _readText(message.notification?.body) ?? _readText(message.data['body']);
 
-  if (title == null && body == null) return null;
-
-  final receivedAt = (message.sentTime ?? DateTime.now()).toLocal();
   final source =
       _readText(message.data['template']) ??
       _readText(message.data['source']) ??
       _readText(message.data['type']);
+  final hasStatus = <String>[
+    'status',
+    'toStatus',
+    'to_status',
+    'orderStatus',
+    'order_status',
+    'deliveryStatus',
+    'delivery_status',
+  ].any((key) => _readText(message.data[key]) != null);
+  if (title == null && body == null && source == null && !hasStatus) {
+    return null;
+  }
+
+  final receivedAt = (message.sentTime ?? DateTime.now()).toLocal();
   final orderId =
       _readText(message.data['orderId']) ?? _readText(message.data['order_id']);
   final assignmentId =
@@ -29,15 +41,19 @@ AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
       _readText(message.data['id']) ??
       assignmentId ??
       _readText(message.messageId);
-  final resolvedTitle = title ?? 'Nueva notificación';
-  final resolvedBody = body ?? '';
+  final copy = resolveFriendlyCourierNotificationCopy(
+    source: source,
+    data: message.data,
+    fallbackTitle: title ?? 'Tienes una novedad',
+    fallbackBody: body ?? '',
+  );
 
   return AppNotification(
     id:
         explicitId ??
-        '${receivedAt.microsecondsSinceEpoch}_${resolvedTitle.hashCode}_${resolvedBody.hashCode}',
-    title: resolvedTitle,
-    body: resolvedBody,
+        '${receivedAt.microsecondsSinceEpoch}_${copy.title.hashCode}_${copy.body.hashCode}',
+    title: copy.title,
+    body: copy.body,
     receivedAt: receivedAt,
     source: source,
   );

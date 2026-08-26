@@ -17,6 +17,7 @@ import '../../domain/entities/delivery_item.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
+import '../utils/delivery_status_presenter.dart';
 import '../viewmodels/courier_dashboard_viewmodel.dart';
 import '../widgets/courier_delivery_map.dart';
 import '../widgets/delivery_status_chip.dart';
@@ -635,7 +636,10 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
             delivery.customerName,
             delivery.pickup.address,
             delivery.dropoff.address,
-            delivery.status.label,
+            DeliveryStatusPresenter.label(
+              delivery.status,
+              rawStatus: delivery.rawStatus,
+            ),
           ].join(' ').toLowerCase();
           return searchable.contains(query);
         })
@@ -1561,7 +1565,10 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
       state?.lastLocation,
       mapLocationState.valueOrNull,
     );
-    final action = _DeliverySheetAction.forStatus(delivery.status);
+    final action = _DeliverySheetAction.forStatus(
+      delivery.status,
+      rawStatus: delivery.rawStatus,
+    );
     final isBusy = state?.isUpdating ?? false;
     final requiresPriceConfirmation =
         delivery.isCustom &&
@@ -1590,11 +1597,14 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  DeliveryStatusChip(status: delivery.status),
+                  DeliveryStatusChip(
+                    status: delivery.status,
+                    rawStatus: delivery.rawStatus,
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _CurrentStatusCard(delivery: delivery, action: action),
+              _CurrentStatusCard(delivery: delivery),
               if (!delivery.isCustom) ...[
                 const SizedBox(height: AppSpacing.md),
                 _OrderItemsCard(delivery: delivery),
@@ -1891,14 +1901,17 @@ class _CustomDeliveryCard extends StatelessWidget {
 }
 
 class _CurrentStatusCard extends StatelessWidget {
-  const _CurrentStatusCard({required this.delivery, required this.action});
+  const _CurrentStatusCard({required this.delivery});
 
   final DeliveryTask delivery;
-  final _DeliverySheetAction action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final presentation = DeliveryStatusPresenter.presentation(
+      delivery.status,
+      rawStatus: delivery.rawStatus,
+    );
     return Card(
       child: Padding(
         padding: AppInsets.card,
@@ -1911,7 +1924,7 @@ class _CurrentStatusCard extends StatelessWidget {
                   Text('Estado actual', style: theme.textTheme.titleSmall),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    action.nextStepLabel,
+                    presentation.message,
                     style: theme.textTheme.bodySmall,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -1920,7 +1933,10 @@ class _CurrentStatusCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.md),
-            DeliveryStatusChip(status: delivery.status),
+            DeliveryStatusChip(
+              status: delivery.status,
+              rawStatus: delivery.rawStatus,
+            ),
           ],
         ),
       ),
@@ -2245,7 +2261,7 @@ class _TimelineCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Timeline', style: Theme.of(context).textTheme.titleSmall),
+            Text('Seguimiento', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: AppSpacing.md),
             for (var index = 0; index < steps.length; index++)
               _TimelineStep(
@@ -2573,7 +2589,19 @@ class _DeliverySheetAction {
   final String buttonLabel;
   final bool isEnabled;
 
-  static _DeliverySheetAction forStatus(DeliveryTaskStatus status) {
+  static _DeliverySheetAction forStatus(
+    DeliveryTaskStatus status, {
+    String? rawStatus,
+  }) {
+    if (rawStatus != null &&
+        !DeliveryStatusPresenter.isKnownRawStatus(rawStatus)) {
+      return const _DeliverySheetAction(
+        leadingLabel: 'Actualización',
+        nextStepLabel: 'Revisa los detalles de la entrega',
+        buttonLabel: 'Sin acciones disponibles',
+        isEnabled: false,
+      );
+    }
     switch (status) {
       case DeliveryTaskStatus.placed:
         return const _DeliverySheetAction(

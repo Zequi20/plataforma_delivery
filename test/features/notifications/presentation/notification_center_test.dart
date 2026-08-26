@@ -22,8 +22,11 @@ void main() {
 
     expect(notification, isNotNull);
     expect(notification!.id, 'courier-notification-1');
-    expect(notification.title, 'Nueva entrega');
-    expect(notification.body, 'Se te asignó el pedido #4500.');
+    expect(notification.title, 'Nueva entrega asignada');
+    expect(
+      notification.body,
+      'Tienes una nueva entrega. Revisa los detalles para comenzar.',
+    );
     expect(notification.source, 'order.assigned');
     expect(notification.isRead, isFalse);
   });
@@ -43,6 +46,91 @@ void main() {
 
     expect(notification, isNotNull);
     expect(notification!.id, 'order.assigned.courier:4500');
+  });
+
+  test('replaces technical delivery states with courier instructions', () {
+    const expectedCopies = <String, (String, String)>{
+      'ASSIGNED': (
+        'Nueva entrega asignada',
+        'Tienes una nueva entrega. Revisa los detalles para comenzar.',
+      ),
+      'PICKED_UP': (
+        'Entrega en curso',
+        'El pedido ya fue retirado. Continúa hacia la dirección de entrega.',
+      ),
+      'DELIVERED': (
+        'Entrega completada',
+        'El pedido fue entregado correctamente.',
+      ),
+      'CANCELED': (
+        'Entrega cancelada',
+        'Este pedido ya no debe entregarse. Revisa el detalle para más información.',
+      ),
+    };
+
+    for (final entry in expectedCopies.entries) {
+      final notification = appNotificationFromRemoteMessage(
+        RemoteMessage(
+          data: <String, dynamic>{
+            'template': 'order.status_changed',
+            'status': entry.key,
+          },
+          notification: RemoteNotification(
+            title: 'Status: ${entry.key}',
+            body: 'Order status changed to ${entry.key}',
+          ),
+        ),
+      );
+
+      expect(notification, isNotNull);
+      expect(notification!.title, entry.value.$1);
+      expect(notification.body, entry.value.$2);
+    }
+  });
+
+  test('never exposes an unknown backend status to the courier', () {
+    final notification = appNotificationFromRemoteMessage(
+      const RemoteMessage(
+        data: <String, dynamic>{
+          'template': 'order.status_changed',
+          'delivery_status': 'WAITING_FOR_DRONE',
+        },
+        notification: RemoteNotification(
+          title: 'Status: WAITING_FOR_DRONE',
+          body: 'Order status changed to WAITING_FOR_DRONE',
+        ),
+      ),
+    );
+
+    expect(notification, isNotNull);
+    expect(notification!.title, 'Hay novedades sobre una entrega');
+    expect(
+      notification.body,
+      'Una entrega recibió una actualización. Revisa los detalles para obtener más información.',
+    );
+    expect(
+      '${notification.title} ${notification.body}',
+      isNot(contains('WAITING_FOR_DRONE')),
+    );
+  });
+
+  test('filters technical copy without a structured status field', () {
+    final notification = appNotificationFromRemoteMessage(
+      const RemoteMessage(
+        data: <String, dynamic>{'template': 'manual.test'},
+        notification: RemoteNotification(
+          title: 'ORDER_ACCEPTED',
+          body: 'Status: ORDER_ACCEPTED',
+        ),
+      ),
+    );
+
+    expect(notification, isNotNull);
+    expect(notification!.title, 'Hay novedades sobre una entrega');
+    expect(
+      notification.body,
+      'Una entrega recibió una actualización. Revisa los detalles para obtener más información.',
+    );
   });
 
   test('keeps all notifications ordered and deduplicated', () {

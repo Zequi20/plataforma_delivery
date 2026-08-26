@@ -94,11 +94,12 @@ void main() {
     expect(container.read(notificationCenterProvider), hasLength(1));
     expect(
       container.read(notificationCenterProvider).single.title,
-      'Nuevo pedido asignado',
+      'Nueva entrega asignada',
     );
     expect(
       container.read(notificationCenterProvider).single.body,
-      '#5000 · Comercio Stream',
+      'Pedido #5000 de Comercio Stream. '
+      'Tienes una nueva entrega. Revisa los detalles para comenzar.',
     );
     container.read(notificationCenterProvider.notifier).clear();
 

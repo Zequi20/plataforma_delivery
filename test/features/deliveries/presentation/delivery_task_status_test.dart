@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_task_status.dart';
+import 'package:y4pido_repartidor/features/deliveries/presentation/utils/delivery_status_presenter.dart';
 
 void main() {
   test(
@@ -49,5 +50,43 @@ void main() {
       'DELIVERED',
       'CANCELED',
     ]);
+  });
+
+  test('uses natural courier copy for every real backend status', () {
+    const rawStatuses = <String>[
+      'PLACED',
+      'CONFIRMED',
+      'ASSIGNED',
+      'PICKED_UP',
+      'DELIVERED',
+      'CANCELED',
+    ];
+
+    for (final rawStatus in rawStatuses) {
+      final presentation = DeliveryStatusPresenter.presentationFromRaw(
+        rawStatus,
+      );
+
+      expect(presentation.label, isNotEmpty);
+      expect(presentation.title, isNotEmpty);
+      expect(presentation.message, isNotEmpty);
+      expect(
+        '${presentation.label} ${presentation.title} ${presentation.message}',
+        isNot(contains(rawStatus)),
+      );
+    }
+  });
+
+  test('uses safe copy for an unknown status', () {
+    final presentation = DeliveryStatusPresenter.presentationFromRaw(
+      'WAITING_FOR_DRONE',
+    );
+
+    expect(presentation.label, 'Con novedades');
+    expect(presentation.title, 'Hay novedades sobre una entrega');
+    expect(
+      '${presentation.title} ${presentation.message}',
+      isNot(contains('WAITING_FOR_DRONE')),
+    );
   });
 }

@@ -7,7 +7,7 @@ enum DeliveryTaskStatus {
   canceled,
 }
 
-extension DeliveryTaskStatusPresentation on DeliveryTaskStatus {
+extension DeliveryTaskStatusX on DeliveryTaskStatus {
   String get apiValue {
     switch (this) {
       case DeliveryTaskStatus.placed:
@@ -22,23 +22,6 @@ extension DeliveryTaskStatusPresentation on DeliveryTaskStatus {
         return 'DELIVERED';
       case DeliveryTaskStatus.canceled:
         return 'CANCELED';
-    }
-  }
-
-  String get label {
-    switch (this) {
-      case DeliveryTaskStatus.placed:
-        return 'Realizado';
-      case DeliveryTaskStatus.confirmed:
-        return 'Confirmado';
-      case DeliveryTaskStatus.assigned:
-        return 'Asignado';
-      case DeliveryTaskStatus.pickedUp:
-        return 'En camino';
-      case DeliveryTaskStatus.delivered:
-        return 'Entregado';
-      case DeliveryTaskStatus.canceled:
-        return 'Cancelado';
     }
   }
 

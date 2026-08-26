@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_pill.dart';
 import '../../domain/entities/delivery_task_status.dart';
+import '../utils/delivery_status_presenter.dart';
 
 class DeliveryStatusChip extends StatelessWidget {
-  const DeliveryStatusChip({super.key, required this.status});
+  const DeliveryStatusChip({super.key, required this.status, this.rawStatus});
 
   final DeliveryTaskStatus status;
+  final String? rawStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +18,7 @@ class DeliveryStatusChip extends StatelessWidget {
       color: colors.background,
       borderColor: colors.border,
       child: Text(
-        status.label,
+        DeliveryStatusPresenter.label(status, rawStatus: rawStatus),
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
           color: colors.foreground,
           fontWeight: FontWeight.w600,
@@ -26,6 +28,14 @@ class DeliveryStatusChip extends StatelessWidget {
   }
 
   _StatusColors _colorsFor(ColorScheme scheme) {
+    if (rawStatus != null &&
+        !DeliveryStatusPresenter.isKnownRawStatus(rawStatus!)) {
+      return _StatusColors(
+        background: scheme.surfaceContainerHighest,
+        foreground: scheme.onSurfaceVariant,
+        border: scheme.outlineVariant,
+      );
+    }
     switch (status) {
       case DeliveryTaskStatus.placed:
       case DeliveryTaskStatus.confirmed:
