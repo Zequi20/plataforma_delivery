@@ -35,10 +35,16 @@ AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
       isCourierAssignmentNotification(source) && orderId != null
       ? courierAssignmentNotificationId(orderId)
       : null;
+  final offerId =
+      _readText(message.data['offerId']) ?? _readText(message.data['offer_id']);
+  final courierOfferId = isCourierOfferNotification(source) && offerId != null
+      ? courierOfferNotificationId(offerId)
+      : null;
   final explicitId =
       _readText(message.data['notificationId']) ??
       _readText(message.data['notification_id']) ??
       _readText(message.data['id']) ??
+      courierOfferId ??
       assignmentId ??
       _readText(message.messageId);
   final copy = resolveFriendlyCourierNotificationCopy(

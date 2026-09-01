@@ -1,4 +1,5 @@
 import '../entities/courier_dashboard_snapshot.dart';
+import '../entities/courier_offer.dart';
 import '../entities/courier_location_sample.dart';
 import '../entities/delivery_task.dart';
 import '../entities/delivery_task_status.dart';
@@ -8,6 +9,12 @@ abstract class DeliveriesRepository {
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId});
 
   Stream<DeliveryUpdate> watchDeliveryUpdates({required String accessToken});
+
+  Future<CurrentCourierOffer> loadCurrentCourierOffer();
+
+  Future<DeliveryTask> acceptCourierOffer({required String offerId});
+
+  Future<void> rejectCourierOffer({required String offerId});
 
   Future<DeliveryTask> updateDeliveryStatus({
     required String orderId,
@@ -36,4 +43,22 @@ class DeliveriesException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class CourierOfferException extends DeliveriesException {
+  const CourierOfferException(super.message, {this.code});
+
+  final String? code;
+
+  bool get isTerminal {
+    return const <String>{
+      'OFFER_NOT_FOUND',
+      'OFFER_NOT_OWNED',
+      'OFFER_EXPIRED',
+      'OFFER_NOT_PENDING',
+      'ORDER_ALREADY_ASSIGNED',
+      'ORDER_NOT_ASSIGNABLE',
+      'OFFER_ACCEPT_CONFLICT',
+    }.contains(code);
+  }
 }

@@ -7,6 +7,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../../core/config/app_env.dart';
 import '../../../../core/network/problem_details.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_offer.dart';
 import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_item.dart';
@@ -62,6 +63,40 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       handleEvent(payload, DeliveryUpdateKind.itemsUpdated);
     }
 
+    void handleOfferCreated(Object? payload) {
+      final root = _asMap(payload);
+      final offer = _mapCourierOffer(root);
+      final serverNow = _readDateTime(root ?? const <String, dynamic>{}, const [
+        'serverNow',
+      ]);
+      if (controller.isClosed || offer == null || serverNow == null) return;
+      controller.add(
+        DeliveryUpdate.offerCreated(offer: offer, serverNow: serverNow),
+      );
+    }
+
+    void handleOfferClosed(Object? payload) {
+      final root = _asMap(payload);
+      final offerId = _readString(root, const ['id', 'offerId', 'offer_id']);
+      final status = _readString(root, const ['status']);
+      final serverNow = _readDateTime(root ?? const <String, dynamic>{}, const [
+        'serverNow',
+      ]);
+      if (controller.isClosed ||
+          offerId == null ||
+          status == null ||
+          serverNow == null) {
+        return;
+      }
+      controller.add(
+        DeliveryUpdate.offerClosed(
+          offerId: offerId,
+          status: status.toUpperCase(),
+          serverNow: serverNow,
+        ),
+      );
+    }
+
     void handleDeleted(Object? payload) {
       final root = _asMap(payload);
       final deliveryId = _readString(root, const ['id', 'orderId', 'order_id']);
@@ -83,6 +118,8 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
         ..off('order.price_confirmed', handlePriceConfirmed)
         ..off('order.items_updated', handleItemsUpdated)
         ..off('order.deleted', handleDeleted)
+        ..off('order.offer.created', handleOfferCreated)
+        ..off('order.offer.closed', handleOfferClosed)
         ..off('orders.updated', handleUpdated)
         ..dispose();
       socket = null;
@@ -124,6 +161,8 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
           ..on('order.price_confirmed', handlePriceConfirmed)
           ..on('order.items_updated', handleItemsUpdated)
           ..on('order.deleted', handleDeleted)
+          ..on('order.offer.created', handleOfferCreated)
+          ..on('order.offer.closed', handleOfferClosed)
           ..on('orders.updated', handleUpdated)
           ..connect();
       },
@@ -131,6 +170,67 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
     );
 
     return controller.stream;
+  }
+
+  @override
+  Future<CurrentCourierOffer> loadCurrentCourierOffer() async {
+    try {
+      final response = await _dio.get<Object?>(
+        '$ordersBaseUrl/courier-offers/current',
+        options: Options(headers: const {'Accept': apiAcceptHeader}),
+      );
+      final root = _asMap(response.data);
+      final serverNow = _readDateTime(root ?? const <String, dynamic>{}, const [
+        'serverNow',
+      ]);
+      if (serverNow == null) {
+        throw const DeliveriesException(
+          'No se pudo sincronizar el tiempo de la oferta.',
+        );
+      }
+      final data = root?['data'];
+      if (data == null) {
+        return CurrentCourierOffer(serverNow: serverNow);
+      }
+      final offer = _mapCourierOffer(data);
+      if (offer == null) {
+        throw const DeliveriesException(
+          'No se pudo leer la oferta disponible.',
+        );
+      }
+      return CurrentCourierOffer(serverNow: serverNow, offer: offer);
+    } on DioException catch (error) {
+      throw _courierOfferException(error);
+    }
+  }
+
+  @override
+  Future<DeliveryTask> acceptCourierOffer({required String offerId}) async {
+    try {
+      final response = await _dio.post<Object?>(
+        '$ordersBaseUrl/courier-offers/$offerId/accept',
+        options: Options(headers: const {'Accept': apiAcceptHeader}),
+      );
+      final delivery = _mapDeliveryTask(_extractObject(response.data));
+      if (delivery == null) {
+        throw const DeliveriesException('No se pudo leer el pedido asignado.');
+      }
+      return delivery;
+    } on DioException catch (error) {
+      throw _courierOfferException(error);
+    }
+  }
+
+  @override
+  Future<void> rejectCourierOffer({required String offerId}) async {
+    try {
+      await _dio.post<Object?>(
+        '$ordersBaseUrl/courier-offers/$offerId/reject',
+        options: Options(headers: const {'Accept': apiAcceptHeader}),
+      );
+    } on DioException catch (error) {
+      throw _courierOfferException(error);
+    }
   }
 
   @override
@@ -419,6 +519,49 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
     );
   }
 
+  CourierOffer? _mapCourierOffer(Object? value) {
+    final json = _asMap(value);
+    if (json == null) return null;
+    final snapshot = _asMap(json['snapshot']);
+    final offerJson = _asMap(snapshot?['offer']) ?? json;
+    final orderJson = _asMap(json['order']) ?? _asMap(snapshot?['order']);
+    final id = _readString(offerJson, const ['id', 'offerId', 'offer_id']);
+    final orderId = _readString(offerJson, const ['orderId', 'order_id']);
+    final courierId = _readString(offerJson, const ['courierId', 'courier_id']);
+    final round = _readInt(offerJson, const ['round']);
+    final sequence = _readInt(offerJson, const ['sequence']);
+    final status = _readString(offerJson, const ['status']);
+    final offeredAt = _readDateTime(offerJson, const ['offeredAt']);
+    final expiresAt = _readDateTime(offerJson, const ['expiresAt']);
+    final order = _mapDeliveryTask(orderJson);
+    if (id == null ||
+        orderId == null ||
+        courierId == null ||
+        round == null ||
+        sequence == null ||
+        status == null ||
+        offeredAt == null ||
+        expiresAt == null ||
+        order == null) {
+      return null;
+    }
+
+    return CourierOffer(
+      id: id,
+      orderId: orderId,
+      courierId: courierId,
+      round: round,
+      sequence: sequence,
+      merchantFavorite:
+          _readBool(offerJson, const ['merchantFavorite']) ?? false,
+      status: status.toUpperCase(),
+      offeredAt: offeredAt,
+      expiresAt: expiresAt,
+      respondedAt: _readDateTime(offerJson, const ['respondedAt']),
+      order: order,
+    );
+  }
+
   DeliveryItem? _mapDeliveryItem(Object? value) {
     final json = _asMap(value);
     if (json == null) return null;
@@ -667,5 +810,27 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       return 'El servicio de pedidos no está disponible por el momento. Intenta más tarde.';
     }
     return 'No pudimos completar la acción. Intenta nuevamente.';
+  }
+
+  CourierOfferException _courierOfferException(DioException error) {
+    final problem = error.problemDetails;
+    final nestedExtensions = _asMap(problem?.extensions['extensions']);
+    final code =
+        _readString(problem?.extensions, const ['code']) ??
+        _readString(nestedExtensions, const ['code']);
+    final message = switch (code) {
+      'OFFER_EXPIRED' ||
+      'OFFER_NOT_PENDING' => 'El tiempo para responder esta oferta terminó.',
+      'ORDER_ALREADY_ASSIGNED' =>
+        'Este pedido ya fue asignado y la oferta dejó de estar disponible.',
+      'ORDER_NOT_ASSIGNABLE' =>
+        'Este pedido ya no está disponible para asignación.',
+      'OFFER_NOT_FOUND' => 'La oferta ya no está disponible.',
+      'OFFER_NOT_OWNED' => 'Esta oferta pertenece a otro repartidor.',
+      'OFFER_ACCEPT_CONFLICT' =>
+        'La oferta cambió mientras intentabas aceptarla.',
+      _ => _resolveNetworkError(error),
+    };
+    return CourierOfferException(message, code: code);
   }
 }

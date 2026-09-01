@@ -48,6 +48,32 @@ void main() {
     expect(notification!.id, 'order.assigned.courier:4500');
   });
 
+  test('maps courier offers without treating PENDING as an order status', () {
+    final notification = appNotificationFromRemoteMessage(
+      const RemoteMessage(
+        messageId: 'offer-push',
+        data: <String, dynamic>{
+          'template': 'order.offer.courier',
+          'offerId': '91',
+          'orderId': '4501',
+          'status': 'PENDING',
+        },
+        notification: RemoteNotification(
+          title: 'Nuevo pedido disponible',
+          body: 'Tienes 20 segundos para responder.',
+        ),
+      ),
+    );
+
+    expect(notification, isNotNull);
+    expect(notification!.id, 'order.offer.courier:91');
+    expect(notification.title, 'Nuevo pedido disponible');
+    expect(
+      notification.body,
+      'Tienes unos segundos para aceptar o rechazar esta entrega.',
+    );
+  });
+
   test('replaces technical delivery states with courier instructions', () {
     const expectedCopies = <String, (String, String)>{
       'ASSIGNED': (

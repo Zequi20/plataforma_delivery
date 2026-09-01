@@ -11,6 +11,7 @@ import '../../../notifications/domain/notification_identity.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 import '../../data/repositories/api_deliveries_repository.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_offer.dart';
 import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
@@ -38,6 +39,9 @@ class CourierDashboardState {
   const CourierDashboardState({
     required this.snapshot,
     this.lastLocation,
+    this.currentOffer,
+    this.offerRemainingSeconds = 0,
+    this.isRespondingToOffer = false,
     this.isUpdating = false,
     this.noticeMessage,
     this.errorMessage,
@@ -45,6 +49,9 @@ class CourierDashboardState {
 
   final CourierDashboardSnapshot snapshot;
   final DeviceLocationResult? lastLocation;
+  final CourierOffer? currentOffer;
+  final int offerRemainingSeconds;
+  final bool isRespondingToOffer;
   final bool isUpdating;
   final String? noticeMessage;
   final String? errorMessage;
@@ -52,15 +59,24 @@ class CourierDashboardState {
   CourierDashboardState copyWith({
     CourierDashboardSnapshot? snapshot,
     DeviceLocationResult? lastLocation,
+    CourierOffer? currentOffer,
+    int? offerRemainingSeconds,
+    bool? isRespondingToOffer,
     bool? isUpdating,
     String? noticeMessage,
     String? errorMessage,
     bool clearNotice = false,
     bool clearError = false,
+    bool clearOffer = false,
   }) {
     return CourierDashboardState(
       snapshot: snapshot ?? this.snapshot,
       lastLocation: lastLocation ?? this.lastLocation,
+      currentOffer: clearOffer ? null : (currentOffer ?? this.currentOffer),
+      offerRemainingSeconds: clearOffer
+          ? 0
+          : (offerRemainingSeconds ?? this.offerRemainingSeconds),
+      isRespondingToOffer: isRespondingToOffer ?? this.isRespondingToOffer,
       isUpdating: isUpdating ?? this.isUpdating,
       noticeMessage: clearNotice ? null : (noticeMessage ?? this.noticeMessage),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -74,11 +90,15 @@ class CourierDashboardViewModel
   static const Duration _deliveryReconciliationDelay = Duration(
     milliseconds: 300,
   );
+  static const Duration _offerTimerInterval = Duration(milliseconds: 250);
 
   StreamSubscription<DeliveryUpdate>? _deliveryUpdatesSubscription;
   Timer? _deliveryReconciliationTimer;
   Timer? _locationSharingTimer;
+  Timer? _offerTimer;
   String? _locationSharingOrderId;
+  Duration _serverClockOffset = Duration.zero;
+  int _offerRevision = 0;
   bool _isPublishingLocation = false;
   bool _isReconcilingDeliveries = false;
   bool _reconcileDeliveriesAgain = false;
@@ -94,12 +114,14 @@ class CourierDashboardViewModel
         _deliveryUpdatesSubscription?.cancel();
         _deliveryReconciliationTimer?.cancel();
         _locationSharingTimer?.cancel();
+        _offerTimer?.cancel();
       });
     }
 
     await _deliveryUpdatesSubscription?.cancel();
     _deliveryUpdatesSubscription = null;
     _deliveryReconciliationTimer?.cancel();
+    _offerTimer?.cancel();
 
     final pendingUpdates = <DeliveryUpdate>[];
     final accessToken = ref.watch(
@@ -111,6 +133,19 @@ class CourierDashboardViewModel
           .watchDeliveryUpdates(accessToken: accessToken)
           .listen(
             (update) {
+              if (update.kind == DeliveryUpdateKind.offerCreated ||
+                  update.kind == DeliveryUpdateKind.offerClosed) {
+                final current = state.asData?.value;
+                if (current == null) {
+                  pendingUpdates.add(update);
+                } else {
+                  _applyCourierOfferUpdate(update, current);
+                }
+                if (update.requiresRefresh) {
+                  _scheduleDeliveryReconciliation();
+                }
+                return;
+              }
               final delivery = update.delivery;
               final removedDeliveryId = update.removedDeliveryId;
               if (delivery != null) {
@@ -156,9 +191,32 @@ class CourierDashboardViewModel
             },
           );
     }
-    var snapshot = await _loadSnapshot();
+    final snapshotFuture = _loadSnapshot();
+    final offerFuture = _loadCurrentCourierOfferSafely();
+    var snapshot = await snapshotFuture;
+    var currentOffer = await offerFuture;
+    var offer = currentOffer?.offer;
+    if (currentOffer != null) {
+      _calibrateServerClock(currentOffer.serverNow);
+    }
     var requiresRefresh = false;
     for (final update in pendingUpdates) {
+      if (update.kind == DeliveryUpdateKind.offerCreated) {
+        final incomingOffer = update.offer;
+        final serverNow = update.serverNow;
+        if (incomingOffer != null && serverNow != null) {
+          _calibrateServerClock(serverNow);
+          offer = incomingOffer;
+        }
+        continue;
+      }
+      if (update.kind == DeliveryUpdateKind.offerClosed) {
+        final serverNow = update.serverNow;
+        if (serverNow != null) _calibrateServerClock(serverNow);
+        if (offer?.id == update.closedOfferId) offer = null;
+        requiresRefresh = requiresRefresh || update.requiresRefresh;
+        continue;
+      }
       final delivery = update.delivery;
       if (delivery != null) {
         snapshot = snapshot.withDelivery(delivery);
@@ -177,7 +235,14 @@ class CourierDashboardViewModel
       }
     }
     _syncLocationSharing(snapshot);
-    return CourierDashboardState(snapshot: snapshot);
+    final remainingSeconds = offer == null ? 0 : _remainingSeconds(offer);
+    if (remainingSeconds <= 0) offer = null;
+    if (offer != null) _startOfferTimer();
+    return CourierDashboardState(
+      snapshot: snapshot,
+      currentOffer: offer,
+      offerRemainingSeconds: offer == null ? 0 : remainingSeconds,
+    );
   }
 
   void _addAssignmentNotification(DeliveryTask delivery) {
@@ -200,13 +265,166 @@ class CourierDashboardViewModel
         );
   }
 
+  void _addOfferNotification(CourierOffer offer) {
+    ref
+        .read(notificationCenterProvider.notifier)
+        .add(
+          AppNotification(
+            id: courierOfferNotificationId(offer.id),
+            title: 'Nuevo pedido disponible',
+            body:
+                'Pedido ${offer.order.code} de ${offer.order.merchantName}. '
+                'Responde antes de que termine el tiempo.',
+            receivedAt: DateTime.now(),
+            source: courierOfferNotificationSource,
+          ),
+        );
+  }
+
+  Future<void> acceptCurrentOffer() async {
+    final current = state.asData?.value;
+    final offer = current?.currentOffer;
+    if (current == null || offer == null || current.isRespondingToOffer) return;
+    if (_remainingSeconds(offer) <= 0) {
+      _clearExpiredOffer(current);
+      return;
+    }
+
+    state = AsyncData(
+      current.copyWith(
+        isRespondingToOffer: true,
+        clearError: true,
+        clearNotice: true,
+      ),
+    );
+    try {
+      final delivery = await ref
+          .read(deliveriesRepositoryProvider)
+          .acceptCourierOffer(offerId: offer.id);
+      _offerTimer?.cancel();
+      _offerRevision++;
+      final latest = state.asData?.value ?? current;
+      state = AsyncData(
+        latest.copyWith(
+          snapshot: latest.snapshot.withDelivery(delivery),
+          isRespondingToOffer: false,
+          clearOffer: true,
+          noticeMessage:
+              'Aceptaste el pedido ${delivery.code}. Ya aparece en tus entregas.',
+        ),
+      );
+    } catch (error) {
+      final latest = state.asData?.value ?? current;
+      final terminal = error is CourierOfferException && error.isTerminal;
+      if (terminal) {
+        _offerTimer?.cancel();
+        _offerRevision++;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          isRespondingToOffer: false,
+          errorMessage: _messageFor(error),
+          clearOffer: terminal,
+        ),
+      );
+      if (terminal) _scheduleDeliveryReconciliation();
+    }
+  }
+
+  Future<void> rejectCurrentOffer() async {
+    final current = state.asData?.value;
+    final offer = current?.currentOffer;
+    if (current == null || offer == null || current.isRespondingToOffer) return;
+    if (_remainingSeconds(offer) <= 0) {
+      _clearExpiredOffer(current);
+      return;
+    }
+
+    state = AsyncData(
+      current.copyWith(
+        isRespondingToOffer: true,
+        clearError: true,
+        clearNotice: true,
+      ),
+    );
+    try {
+      await ref
+          .read(deliveriesRepositoryProvider)
+          .rejectCourierOffer(offerId: offer.id);
+      _offerTimer?.cancel();
+      _offerRevision++;
+      final latest = state.asData?.value ?? current;
+      state = AsyncData(
+        latest.copyWith(
+          isRespondingToOffer: false,
+          clearOffer: true,
+          noticeMessage: 'Rechazaste la oferta. Buscaremos otro repartidor.',
+        ),
+      );
+    } catch (error) {
+      final latest = state.asData?.value ?? current;
+      final terminal = error is CourierOfferException && error.isTerminal;
+      if (terminal) {
+        _offerTimer?.cancel();
+        _offerRevision++;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          isRespondingToOffer: false,
+          errorMessage: _messageFor(error),
+          clearOffer: terminal,
+        ),
+      );
+      if (terminal) _scheduleDeliveryReconciliation();
+    }
+  }
+
   Future<void> refresh() async {
-    state = const AsyncLoading<CourierDashboardState>();
-    state = await AsyncValue.guard(() async {
-      final snapshot = await _loadSnapshot();
+    final current = state.asData?.value;
+    final offerRevision = _offerRevision;
+    if (current != null) {
+      state = AsyncData(current.copyWith(isUpdating: true, clearError: true));
+    }
+    try {
+      final snapshotFuture = _loadSnapshot();
+      final offerFuture = _loadCurrentCourierOfferSafely();
+      final snapshot = await snapshotFuture;
+      final currentOffer = await offerFuture;
       _syncLocationSharing(snapshot);
-      return CourierDashboardState(snapshot: snapshot);
-    });
+      final latest = state.asData?.value ?? current;
+      final offerChangedDuringRefresh = _offerRevision != offerRevision;
+      if (!offerChangedDuringRefresh && currentOffer != null) {
+        _calibrateServerClock(currentOffer.serverNow);
+      }
+      final offer = offerChangedDuringRefresh || currentOffer == null
+          ? latest?.currentOffer
+          : currentOffer.offer;
+      final remainingSeconds = offer == null ? 0 : _remainingSeconds(offer);
+      if (offer != null && remainingSeconds > 0) {
+        _startOfferTimer();
+      } else {
+        _offerTimer?.cancel();
+      }
+      state = AsyncData(
+        CourierDashboardState(
+          snapshot: snapshot,
+          lastLocation: latest?.lastLocation,
+          currentOffer: remainingSeconds > 0 ? offer : null,
+          offerRemainingSeconds: remainingSeconds,
+          isUpdating: false,
+          noticeMessage: latest?.noticeMessage,
+        ),
+      );
+    } catch (error, stackTrace) {
+      final latest = state.asData?.value ?? current;
+      if (latest == null) {
+        state = AsyncError(error, stackTrace);
+      } else {
+        state = AsyncData(
+          latest.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+        );
+      }
+    }
   }
 
   Future<void> setAvailability(bool isOnline) async {
@@ -220,9 +438,10 @@ class CourierDashboardViewModel
       await ref
           .read(deliveriesRepositoryProvider)
           .setAvailability(isOnline: isOnline, courierId: _courierId);
+      final latest = state.asData?.value ?? current;
       state = AsyncData(
-        current.copyWith(
-          snapshot: current.snapshot.copyWithShiftOnline(isOnline),
+        latest.copyWith(
+          snapshot: latest.snapshot.copyWithShiftOnline(isOnline),
           isUpdating: false,
           noticeMessage: isOnline
               ? 'Ya estás disponible para recibir nuevas entregas.'
@@ -230,8 +449,9 @@ class CourierDashboardViewModel
         ),
       );
     } catch (error) {
+      final latest = state.asData?.value ?? current;
       state = AsyncData(
-        current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+        latest.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
       );
     }
   }
@@ -300,8 +520,9 @@ class CourierDashboardViewModel
         _stopLocationSharing(delivery.id);
       }
     } catch (error) {
+      final latest = state.asData?.value ?? current;
       state = AsyncData(
-        current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+        latest.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
       );
     }
   }
@@ -342,8 +563,9 @@ class CourierDashboardViewModel
       );
       return true;
     } catch (error) {
+      final latest = state.asData?.value ?? current;
       state = AsyncData(
-        current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+        latest.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
       );
       return false;
     }
@@ -360,16 +582,18 @@ class CourierDashboardViewModel
       final location = await ref
           .read(deviceLocationServiceProvider)
           .getCurrentLocation();
+      final latest = state.asData?.value ?? current;
       state = AsyncData(
-        current.copyWith(
+        latest.copyWith(
           lastLocation: location,
           isUpdating: false,
           noticeMessage: 'Tu ubicación se actualizó correctamente.',
         ),
       );
     } catch (error) {
+      final latest = state.asData?.value ?? current;
       state = AsyncData(
-        current.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+        latest.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
       );
     }
   }
@@ -448,6 +672,113 @@ class CourierDashboardViewModel
         .loadDashboard(courierId: _courierId);
   }
 
+  Future<CurrentCourierOffer?> _loadCurrentCourierOfferSafely() async {
+    try {
+      return await ref
+          .read(deliveriesRepositoryProvider)
+          .loadCurrentCourierOffer();
+    } catch (error) {
+      debugPrint('Courier offer reconciliation failed: ${_messageFor(error)}');
+      return null;
+    }
+  }
+
+  void _applyCourierOfferUpdate(
+    DeliveryUpdate update,
+    CourierDashboardState current,
+  ) {
+    final serverNow = update.serverNow;
+    if (serverNow != null) _calibrateServerClock(serverNow);
+
+    if (update.kind == DeliveryUpdateKind.offerCreated) {
+      final offer = update.offer;
+      if (offer == null || offer.status != 'PENDING') return;
+      final remainingSeconds = _remainingSeconds(offer);
+      if (remainingSeconds <= 0) {
+        _clearExpiredOffer(current);
+        return;
+      }
+      _offerRevision++;
+      state = AsyncData(
+        current.copyWith(
+          currentOffer: offer,
+          offerRemainingSeconds: remainingSeconds,
+          isRespondingToOffer: false,
+          clearError: true,
+        ),
+      );
+      _startOfferTimer();
+      _addOfferNotification(offer);
+      return;
+    }
+
+    if (update.kind == DeliveryUpdateKind.offerClosed &&
+        current.currentOffer?.id == update.closedOfferId) {
+      _offerRevision++;
+      _offerTimer?.cancel();
+      state = AsyncData(
+        current.copyWith(isRespondingToOffer: false, clearOffer: true),
+      );
+    }
+  }
+
+  void _calibrateServerClock(DateTime serverNow) {
+    _serverClockOffset = serverNow.toUtc().difference(DateTime.now().toUtc());
+  }
+
+  DateTime get _estimatedServerNow =>
+      DateTime.now().toUtc().add(_serverClockOffset);
+
+  int _remainingSeconds(CourierOffer offer) {
+    final milliseconds = offer.expiresAt
+        .toUtc()
+        .difference(_estimatedServerNow)
+        .inMilliseconds;
+    if (milliseconds <= 0) return 0;
+    return (milliseconds / Duration.millisecondsPerSecond).ceil();
+  }
+
+  void _startOfferTimer() {
+    _offerTimer?.cancel();
+    _offerTimer = Timer.periodic(_offerTimerInterval, (_) => _tickOfferTimer());
+  }
+
+  void _tickOfferTimer() {
+    if (_isDisposed) {
+      _offerTimer?.cancel();
+      return;
+    }
+    final current = state.asData?.value;
+    final offer = current?.currentOffer;
+    if (current == null || offer == null) {
+      _offerTimer?.cancel();
+      return;
+    }
+    final remainingSeconds = _remainingSeconds(offer);
+    if (remainingSeconds <= 0) {
+      _clearExpiredOffer(current);
+      return;
+    }
+    if (remainingSeconds != current.offerRemainingSeconds) {
+      state = AsyncData(
+        current.copyWith(offerRemainingSeconds: remainingSeconds),
+      );
+    }
+  }
+
+  void _clearExpiredOffer(CourierDashboardState current) {
+    _offerRevision++;
+    _offerTimer?.cancel();
+    state = AsyncData(
+      current.copyWith(
+        isRespondingToOffer: false,
+        clearOffer: true,
+        noticeMessage: 'El tiempo para responder la oferta terminó.',
+      ),
+    );
+    _scheduleDeliveryReconciliation();
+  }
+
   void _scheduleDeliveryReconciliation() {
     if (_isDisposed) return;
 
@@ -466,8 +797,12 @@ class CourierDashboardViewModel
     }
 
     _isReconcilingDeliveries = true;
+    final offerRevision = _offerRevision;
     try {
-      final snapshot = await _loadSnapshot();
+      final snapshotFuture = _loadSnapshot();
+      final offerFuture = _loadCurrentCourierOfferSafely();
+      final snapshot = await snapshotFuture;
+      final currentOffer = await offerFuture;
       if (_isDisposed) return;
 
       final current = state.asData?.value;
@@ -478,6 +813,9 @@ class CourierDashboardViewModel
 
       _syncLocationSharing(snapshot);
       state = AsyncData(current.copyWith(snapshot: snapshot));
+      if (_offerRevision == offerRevision && currentOffer != null) {
+        _replaceCurrentOffer(currentOffer);
+      }
     } catch (error) {
       debugPrint('Delivery reconciliation failed: ${_messageFor(error)}');
     } finally {
@@ -487,6 +825,33 @@ class CourierDashboardViewModel
         _scheduleDeliveryReconciliation();
       }
     }
+  }
+
+  void _replaceCurrentOffer(CurrentCourierOffer result) {
+    final current = state.asData?.value;
+    if (current == null) return;
+    _calibrateServerClock(result.serverNow);
+    final offer = result.offer;
+    final remainingSeconds = offer == null ? 0 : _remainingSeconds(offer);
+    if (offer == null || remainingSeconds <= 0) {
+      _offerRevision++;
+      _offerTimer?.cancel();
+      state = AsyncData(
+        current.copyWith(isRespondingToOffer: false, clearOffer: true),
+      );
+      return;
+    }
+    final isNewOffer = current.currentOffer?.id != offer.id;
+    _offerRevision++;
+    state = AsyncData(
+      current.copyWith(
+        currentOffer: offer,
+        offerRemainingSeconds: remainingSeconds,
+        isRespondingToOffer: false,
+      ),
+    );
+    _startOfferTimer();
+    if (isNewOffer) _addOfferNotification(offer);
   }
 
   String? get _courierId {

@@ -1,4 +1,5 @@
 import '../../deliveries/presentation/utils/delivery_status_presenter.dart';
+import '../domain/notification_identity.dart';
 
 class NotificationCopy {
   const NotificationCopy({required this.title, required this.body});
@@ -14,6 +15,12 @@ NotificationCopy resolveFriendlyCourierNotificationCopy({
   required String fallbackBody,
 }) {
   final normalizedSource = source?.trim().toLowerCase() ?? '';
+  if (isCourierOfferNotification(normalizedSource)) {
+    return const NotificationCopy(
+      title: 'Nuevo pedido disponible',
+      body: 'Tienes unos segundos para aceptar o rechazar esta entrega.',
+    );
+  }
   final rawStatus =
       _readStatus(data) ?? _inferStatusFromSource(normalizedSource);
 

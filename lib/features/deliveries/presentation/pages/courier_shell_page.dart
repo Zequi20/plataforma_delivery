@@ -20,6 +20,7 @@ import '../../domain/entities/delivery_task_status.dart';
 import '../utils/delivery_status_presenter.dart';
 import '../viewmodels/courier_dashboard_viewmodel.dart';
 import '../widgets/courier_delivery_map.dart';
+import '../widgets/courier_offer_overlay.dart';
 import '../widgets/delivery_status_chip.dart';
 import '../widgets/delivery_task_card.dart';
 
@@ -93,6 +94,7 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
     );
 
     final dashboard = ref.watch(courierDashboardViewModelProvider);
+    final dashboardState = dashboard.valueOrNull;
     final user = ref.watch(authViewModelProvider.select((value) => value.user));
 
     return Scaffold(
@@ -122,27 +124,51 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
         },
       ),
       body: SafeArea(
-        child: _selectedIndex == _CourierSection.notifications.index
-            ? const _NotificationsTab()
-            : dashboard.when(
-                loading: () => const _LoadingPage(),
-                error: (error, stackTrace) => _ErrorPage(
-                  message: error.toString(),
-                  onRetry: () {
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: _selectedIndex == _CourierSection.notifications.index
+                  ? const _NotificationsTab()
+                  : dashboard.when(
+                      loading: () => const _LoadingPage(),
+                      error: (error, stackTrace) => _ErrorPage(
+                        message: error.toString(),
+                        onRetry: () {
+                          ref
+                              .read(courierDashboardViewModelProvider.notifier)
+                              .refresh();
+                        },
+                      ),
+                      data: (state) => RefreshIndicator(
+                        onRefresh: () {
+                          return ref
+                              .read(courierDashboardViewModelProvider.notifier)
+                              .refresh();
+                        },
+                        child: _pageFor(state),
+                      ),
+                    ),
+            ),
+            if (dashboardState?.currentOffer != null)
+              Positioned.fill(
+                child: CourierOfferOverlay(
+                  offer: dashboardState!.currentOffer!,
+                  remainingSeconds: dashboardState.offerRemainingSeconds,
+                  isResponding: dashboardState.isRespondingToOffer,
+                  onAccept: () {
                     ref
                         .read(courierDashboardViewModelProvider.notifier)
-                        .refresh();
+                        .acceptCurrentOffer();
                   },
-                ),
-                data: (state) => RefreshIndicator(
-                  onRefresh: () {
-                    return ref
+                  onReject: () {
+                    ref
                         .read(courierDashboardViewModelProvider.notifier)
-                        .refresh();
+                        .rejectCurrentOffer();
                   },
-                  child: _pageFor(state),
                 ),
               ),
+          ],
+        ),
       ),
     );
   }

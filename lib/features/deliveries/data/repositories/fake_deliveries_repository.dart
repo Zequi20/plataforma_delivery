@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../domain/entities/courier_dashboard_snapshot.dart';
+import '../../domain/entities/courier_offer.dart';
 import '../../domain/entities/courier_location_sample.dart';
 import '../../domain/entities/courier_shift.dart';
 import '../../domain/entities/delivery_item.dart';
@@ -13,14 +14,17 @@ import '../../domain/repositories/deliveries_repository.dart';
 class FakeDeliveriesRepository implements DeliveriesRepository {
   FakeDeliveriesRepository({
     Duration artificialDelay = const Duration(milliseconds: 250),
+    CourierOffer? currentOffer,
   }) : _artificialDelay = artificialDelay,
-       _deliveries = _seedDeliveries();
+       _deliveries = _seedDeliveries(),
+       _currentOffer = currentOffer;
 
   final Duration _artificialDelay;
   final List<DeliveryTask> _deliveries;
   final StreamController<DeliveryUpdate> _updates =
       StreamController<DeliveryUpdate>.broadcast();
   bool _isOnline = true;
+  CourierOffer? _currentOffer;
   String? lastLocationOrderId;
   CourierLocationSample? lastLocation;
 
@@ -41,6 +45,72 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }) {
     _replace(delivery);
     _updates.add(DeliveryUpdate(delivery: delivery, kind: kind));
+  }
+
+  void emitCourierOffer(CourierOffer offer, {DateTime? serverNow}) {
+    _currentOffer = offer;
+    _updates.add(
+      DeliveryUpdate.offerCreated(
+        offer: offer,
+        serverNow: serverNow ?? DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  void emitCourierOfferClosed({
+    required String offerId,
+    String status = 'EXPIRED',
+    DateTime? serverNow,
+  }) {
+    if (_currentOffer?.id == offerId) _currentOffer = null;
+    _updates.add(
+      DeliveryUpdate.offerClosed(
+        offerId: offerId,
+        status: status,
+        serverNow: serverNow ?? DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  @override
+  Future<CurrentCourierOffer> loadCurrentCourierOffer() async {
+    await Future<void>.delayed(_artificialDelay);
+    return CurrentCourierOffer(
+      serverNow: DateTime.now().toUtc(),
+      offer: _currentOffer,
+    );
+  }
+
+  @override
+  Future<DeliveryTask> acceptCourierOffer({required String offerId}) async {
+    await Future<void>.delayed(_artificialDelay);
+    final offer = _currentOffer;
+    if (offer == null || offer.id != offerId) {
+      throw const CourierOfferException(
+        'La oferta ya no está disponible.',
+        code: 'OFFER_NOT_FOUND',
+      );
+    }
+    final delivery = offer.order.copyWith(
+      status: DeliveryTaskStatus.assigned,
+      rawStatus: 'ASSIGNED',
+      version: (offer.order.version ?? 0) + 1,
+    );
+    _replace(delivery);
+    _currentOffer = null;
+    return delivery;
+  }
+
+  @override
+  Future<void> rejectCourierOffer({required String offerId}) async {
+    await Future<void>.delayed(_artificialDelay);
+    if (_currentOffer?.id != offerId) {
+      throw const CourierOfferException(
+        'La oferta ya no está disponible.',
+        code: 'OFFER_NOT_FOUND',
+      );
+    }
+    _currentOffer = null;
   }
 
   @override

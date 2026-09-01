@@ -1,12 +1,15 @@
 # y4pido_repartidor
 
-Plantilla Flutter para el portal mobile del repartidor de Y4Pido.
+Portal mobile del repartidor de Y4Pido. Recibe ofertas de pedidos en tiempo real,
+sincroniza su vencimiento con el reloj del servidor y permite aceptarlas o rechazarlas
+antes de que el backend continúe con el siguiente repartidor.
 
 Incluye:
 
 - Login dedicado al rol `courier`.
 - Dashboard de turno con disponibilidad, entregas activas y metricas del dia.
-- Centro preliminar de notificaciones para avisos de entregas asignadas.
+- Ofertas con cuenta regresiva, recuperación REST y acciones de aceptar o rechazar.
+- Centro de notificaciones para ofertas y entregas asignadas.
 - Avance de estados de entrega: retiro, salida al cliente y entrega.
 - Captura de ubicacion con `geolocator`.
 - Repositorio API preparado para `auth-svc` y `orders-svc`.
