@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../domain/entities/courier_offer.dart';
+import '../../domain/entities/delivery_task.dart';
+import 'delivery_order_items_card.dart';
 
 class CourierOfferOverlay extends StatelessWidget {
   const CourierOfferOverlay({
@@ -161,6 +163,11 @@ class CourierOfferOverlay extends StatelessWidget {
                                     order.estimatedDeliveryCost!,
                                   ),
                                 ),
+                              if (order.isCustom)
+                                _OfferFact(
+                                  label: 'Total del pedido',
+                                  value: _customOrderTotal(order),
+                                ),
                             ],
                           ),
                           if (order.isCustom &&
@@ -181,6 +188,14 @@ class CourierOfferOverlay extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (!order.isCustom) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    DeliveryOrderItemsCard(
+                      delivery: order,
+                      cardKey: const ValueKey('courier_offer_order_items_card'),
+                      totalKey: const ValueKey('courier_offer_order_total'),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   Row(
                     children: [
@@ -221,6 +236,13 @@ class CourierOfferOverlay extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _customOrderTotal(DeliveryTask order) {
+    if (!order.isPriceConfirmed) return 'Pendiente de confirmación';
+    final total = order.finalTotal;
+    if (total == null) return 'No disponible';
+    return CurrencyFormatter.formatGuarani(total);
   }
 }
 

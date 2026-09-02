@@ -44,10 +44,27 @@ void main() {
       );
       expect(find.text('#REG-100 · Panaderia Central'), findsOneWidget);
       expect(find.text('2'), findsWidgets);
-
-      await tester.tap(
-        find.byKey(const ValueKey('accept_courier_offer_button')),
+      expect(
+        find.byKey(const ValueKey('courier_offer_order_items_card')),
+        findsOneWidget,
       );
+      expect(find.text('Pan de campo'), findsOneWidget);
+      expect(find.text('Cafe molido'), findsOneWidget);
+      expect(find.text('Subtotal'), findsNWidgets(2));
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('courier_offer_order_total')),
+            )
+            .data,
+        '₲ 37.000',
+      );
+
+      final acceptButton = find.byKey(
+        const ValueKey('accept_courier_offer_button'),
+      );
+      await _ensureVisible(tester, acceptButton);
+      await tester.tap(acceptButton);
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('courier_offer_overlay')), findsNothing);
@@ -112,10 +129,14 @@ void main() {
         );
         expect(find.text('Encargo'), findsOneWidget);
         expect(find.text('Comprar una cafetera italiana'), findsOneWidget);
+        expect(find.text('Total del pedido'), findsOneWidget);
+        expect(find.text('Pendiente de confirmación'), findsOneWidget);
 
-        await tester.tap(
-          find.byKey(const ValueKey('accept_courier_offer_button')),
+        final acceptButton = find.byKey(
+          const ValueKey('accept_courier_offer_button'),
         );
+        await _ensureVisible(tester, acceptButton);
+        await tester.tap(acceptButton);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('delivery_reg_custom')));
         await tester.pumpAndSettle();
@@ -200,9 +221,11 @@ void main() {
       );
       final container = await _pumpCourierApp(tester, repository);
 
-      await tester.tap(
-        find.byKey(const ValueKey('reject_courier_offer_button')),
+      final rejectButton = find.byKey(
+        const ValueKey('reject_courier_offer_button'),
       );
+      await _ensureVisible(tester, rejectButton);
+      await tester.tap(rejectButton);
       await tester.pumpAndSettle();
 
       final state = container

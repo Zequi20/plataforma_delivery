@@ -33,6 +33,7 @@ void main() {
               'customer': <String, Object?>{'id': 20, 'name': 'Lucía'},
               'address': 'Tte. Vera 826',
               'currency': 'PYG',
+              'total': 45000,
               'items': <Object?>[
                 <String, Object?>{
                   'productId': 1001,
@@ -56,6 +57,11 @@ void main() {
       expect(result.offer?.order.status, DeliveryTaskStatus.confirmed);
       expect(result.offer?.order.merchantName, 'Pizza Norte');
       expect(result.offer?.order.dropoff.address, 'Tte. Vera 826');
+      expect(result.offer?.order.items, hasLength(1));
+      expect(result.offer?.order.items.single.name, 'Pizza grande');
+      expect(result.offer?.order.items.single.unitPrice, 45000);
+      expect(result.offer?.order.items.single.lineTotal, 45000);
+      expect(result.offer?.order.finalTotal, 45000);
     },
   );
 
