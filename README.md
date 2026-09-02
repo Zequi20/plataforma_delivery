@@ -40,3 +40,13 @@ dart format .
 flutter analyze
 flutter test
 ```
+
+## Pruebas de regresion
+
+La suite de regresion recorre las ofertas y el ciclo completo de entrega para
+pedidos de catalogo y pedidos libres, incluida la confirmacion de precio de
+estos ultimos.
+
+```bash
+flutter test test/regression
+```

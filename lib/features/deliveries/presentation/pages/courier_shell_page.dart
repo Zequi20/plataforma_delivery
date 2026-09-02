@@ -1732,55 +1732,13 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
     WidgetRef ref,
     DeliveryTask delivery,
   ) async {
-    final controller = TextEditingController(
-      text: delivery.finalTotal?.toStringAsFixed(0) ?? '',
-    );
-    final formKey = GlobalKey<FormState>();
     final total = await showDialog<double>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirmar precio final'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            key: const ValueKey('custom_delivery_final_price'),
-            controller: controller,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Precio total (${delivery.currency})',
-              helperText: 'Incluye el producto y los cargos acordados.',
-            ),
-            validator: (value) {
-              final parsed = double.tryParse(
-                (value ?? '').replaceAll(',', '.'),
-              );
-              if (parsed == null || parsed <= 0) {
-                return 'Ingresa un importe válido.';
-              }
-              return null;
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm_custom_delivery_price'),
-            onPressed: () {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.of(
-                dialogContext,
-              ).pop(double.parse(controller.text.replaceAll(',', '.')));
-            },
-            child: const Text('Confirmar'),
-          ),
-        ],
+      builder: (dialogContext) => _CustomDeliveryPriceDialog(
+        currency: delivery.currency,
+        initialTotal: delivery.finalTotal,
       ),
     );
-    controller.dispose();
     if (total == null || !context.mounted) return;
     await ref
         .read(courierDashboardViewModelProvider.notifier)
@@ -1844,6 +1802,83 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
         type: AppToastType.error,
       );
     }
+  }
+}
+
+class _CustomDeliveryPriceDialog extends StatefulWidget {
+  const _CustomDeliveryPriceDialog({
+    required this.currency,
+    required this.initialTotal,
+  });
+
+  final String currency;
+  final double? initialTotal;
+
+  @override
+  State<_CustomDeliveryPriceDialog> createState() =>
+      _CustomDeliveryPriceDialogState();
+}
+
+class _CustomDeliveryPriceDialogState
+    extends State<_CustomDeliveryPriceDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialTotal?.toStringAsFixed(0) ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Confirmar precio final'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          key: const ValueKey('custom_delivery_final_price'),
+          controller: _controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Precio total (${widget.currency})',
+            helperText: 'Incluye el producto y los cargos acordados.',
+          ),
+          validator: (value) {
+            final parsed = double.tryParse((value ?? '').replaceAll(',', '.'));
+            if (parsed == null || parsed <= 0) {
+              return 'Ingresa un importe válido.';
+            }
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm_custom_delivery_price'),
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+            Navigator.of(
+              context,
+            ).pop(double.parse(_controller.text.replaceAll(',', '.')));
+          },
+          child: const Text('Confirmar'),
+        ),
+      ],
+    );
   }
 }
 

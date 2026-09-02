@@ -144,6 +144,59 @@ void main() {
 
     expect(snapshot.assignedDeliveries.single.finalTotal, 7500);
   });
+
+  test(
+    'maps a custom order with its route, request and pending price',
+    () async {
+      final repository = _repositoryFor(<String, Object?>{
+        'data': <Object?>[
+          <String, Object?>{
+            'id': 'custom-1',
+            'code': 'C-100',
+            'status': 'ASSIGNED',
+            'orderType': 'CUSTOM',
+            'currency': 'PYG',
+            'version': 3,
+            'priceStatus': 'PENDING',
+            'estimatedDeliveryCost': 15000,
+            'customRequest': <String, Object?>{
+              'productDescription': 'Comprar una cafetera italiana',
+              'contactPhone': '+595981000000',
+              'origin': <String, Object?>{
+                'label': 'Mercado 4',
+                'address': 'Mercado 4, local 15',
+                'latitude': -25.3001,
+                'longitude': -57.6201,
+              },
+              'destination': <String, Object?>{
+                'label': 'Casa del cliente',
+                'address': 'Eusebio Ayala 4200',
+                'latitude': -25.3102,
+                'longitude': -57.5902,
+              },
+            },
+          },
+        ],
+      });
+
+      final snapshot = await repository.loadDashboard();
+      final delivery = snapshot.assignedDeliveries.single;
+
+      expect(delivery.isCustom, isTrue);
+      expect(delivery.code, '#C-100');
+      expect(delivery.merchantName, 'Mercado 4');
+      expect(delivery.pickup.address, 'Mercado 4, local 15');
+      expect(delivery.pickup.latitude, -25.3001);
+      expect(delivery.dropoff.address, 'Eusebio Ayala 4200');
+      expect(delivery.dropoff.longitude, -57.5902);
+      expect(delivery.itemsCount, 1);
+      expect(delivery.productDescription, 'Comprar una cafetera italiana');
+      expect(delivery.contactPhone, '+595981000000');
+      expect(delivery.estimatedDeliveryCost, 15000);
+      expect(delivery.isPriceConfirmed, isFalse);
+      expect(delivery.finalTotal, isNull);
+    },
+  );
 }
 
 ApiDeliveriesRepository _repositoryFor(Object? payload) {
