@@ -39,6 +39,14 @@ void main() {
       deliveryTaskStatusFromRaw('OUT_FOR_DELIVERY'),
       DeliveryTaskStatus.pickedUp,
     );
+    expect(
+      deliveryTaskStatusFromRaw('ORDER_ACCEPTED'),
+      DeliveryTaskStatus.assigned,
+    );
+    expect(
+      deliveryTaskStatusFromRaw('IN_PROGRESS'),
+      DeliveryTaskStatus.pickedUp,
+    );
   });
 
   test('serializes only status values accepted by orders service', () {
@@ -75,6 +83,13 @@ void main() {
         isNot(contains(rawStatus)),
       );
     }
+  });
+
+  test('uses the agreed label for an assigned courier', () {
+    expect(
+      DeliveryStatusPresenter.presentationFromRaw('ASSIGNED').label,
+      'Repartidor asignado',
+    );
   });
 
   test('uses safe copy for an unknown status', () {

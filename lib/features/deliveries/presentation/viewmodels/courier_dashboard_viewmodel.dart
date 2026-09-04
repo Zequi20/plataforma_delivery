@@ -469,7 +469,7 @@ class CourierDashboardViewModel
       state = AsyncData(
         current.copyWith(
           errorMessage:
-              'Primero confirma el precio final para poder retirar este pedido.',
+              'Primero confirma el precio final para iniciar el retiro en local.',
           clearNotice: true,
         ),
       );
@@ -982,10 +982,14 @@ extension on CourierDashboardSnapshot {
       customerName: incoming.customerName == 'Cliente'
           ? existing.customerName
           : incoming.customerName,
-      pickup: incoming.pickup.address == 'Retiro'
+      pickup:
+          incoming.pickup.address == 'Retiro' ||
+              incoming.pickup.address == 'Retiro en local'
           ? existing.pickup
           : incoming.pickup,
-      dropoff: incoming.dropoff.address == 'Entrega'
+      dropoff:
+          incoming.dropoff.address == 'Entrega' ||
+              incoming.dropoff.address == 'Entrega a domicilio'
           ? existing.dropoff
           : incoming.dropoff,
       distanceKm: incoming.distanceKm ?? existing.distanceKm,

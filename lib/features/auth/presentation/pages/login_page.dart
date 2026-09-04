@@ -37,8 +37,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   String? _validateEmail(String? value) {
     final v = value?.trim() ?? '';
-    if (v.isEmpty) return 'Ingresa tu email.';
-    if (!v.contains('@')) return 'Email inválido.';
+    if (v.isEmpty) return 'Ingresa tu correo electrónico.';
+    if (!v.contains('@')) return 'Correo electrónico inválido.';
     return null;
   }
 
@@ -121,14 +121,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Pedidos Repartidor',
+                                  'Y4Pido Repartidor',
                                   style: Theme.of(
                                     context,
                                   ).textTheme.headlineSmall,
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Gestiona rutas, retiros y entregas desde un solo turno.',
+                                  'Gestiona rutas, retiros en local y entregas desde un solo turno.',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
                                         color: Theme.of(
@@ -143,8 +143,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   keyboardType: TextInputType.emailAddress,
                                   autofillHints: const [AutofillHints.email],
                                   decoration: const InputDecoration(
-                                    labelText: 'Email',
-                                    hintText: 'tu@email.com',
+                                    labelText: 'Correo electrónico',
+                                    hintText: 'tu@correo.com',
                                   ),
                                   validator: _validateEmail,
                                   enabled: !isSubmitting,

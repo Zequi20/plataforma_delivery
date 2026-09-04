@@ -68,7 +68,7 @@ class Y4PidoRepartidorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Pedidos Repartidor',
+      title: 'Y4Pido Repartidor',
       theme: _buildTheme(_lightColorScheme),
       darkTheme: _buildTheme(_darkColorScheme),
       themeMode: ThemeMode.system,
@@ -413,7 +413,7 @@ class _RoleMismatchPage extends ConsumerWidget {
                         onPressed: () {
                           ref.read(authViewModelProvider.notifier).logout();
                         },
-                        child: const Text('Volver al login'),
+                        child: const Text('Volver al inicio de sesión'),
                       ),
                     ],
                   ),

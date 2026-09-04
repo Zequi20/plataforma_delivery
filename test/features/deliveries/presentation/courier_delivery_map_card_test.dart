@@ -151,8 +151,8 @@ void main() {
       markerLayer.markers.map((marker) => marker.key),
       isNot(contains(const ValueKey('courier_location_marker'))),
     );
-    expect(find.text('Lugar A'), findsOneWidget);
-    expect(find.text('Lugar B'), findsOneWidget);
+    expect(find.text('Lugar de compra'), findsOneWidget);
+    expect(find.text('Lugar de entrega'), findsOneWidget);
 
     final button = find.byKey(const ValueKey('open_google_maps_button'));
     await Scrollable.ensureVisible(

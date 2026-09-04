@@ -17,4 +17,15 @@ class CurrencyFormatter {
         : _guaraniWholeFormatter;
     return '₲ ${formatter.format(amount)}';
   }
+
+  static String displayName(String currency) {
+    return switch (currency.trim().toUpperCase()) {
+      'PYG' => 'guaraníes',
+      'USD' => 'dólares estadounidenses',
+      'EUR' => 'euros',
+      'BRL' => 'reales brasileños',
+      final value when value.isNotEmpty => value,
+      _ => 'moneda indicada',
+    };
+  }
 }

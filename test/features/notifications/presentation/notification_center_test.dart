@@ -159,6 +159,27 @@ void main() {
     );
   });
 
+  test('filters untranslated pickup and checkout copy', () {
+    for (final copy in const <(String, String)>[
+      ('Pickup ready', 'The order is ready for pickup'),
+      ('Checkout', 'Continue to checkout'),
+    ]) {
+      final notification = appNotificationFromRemoteMessage(
+        RemoteMessage(
+          data: const <String, dynamic>{'template': 'manual.test'},
+          notification: RemoteNotification(title: copy.$1, body: copy.$2),
+        ),
+      );
+
+      expect(notification, isNotNull);
+      expect(notification!.title, 'Hay novedades sobre una entrega');
+      expect(
+        notification.body,
+        'Una entrega recibió una actualización. Revisa los detalles para obtener más información.',
+      );
+    }
+  });
+
   test('keeps all notifications ordered and deduplicated', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

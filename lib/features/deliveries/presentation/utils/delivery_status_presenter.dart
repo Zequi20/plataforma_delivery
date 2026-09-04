@@ -33,14 +33,14 @@ class DeliveryStatusPresenter {
         );
       case DeliveryTaskStatus.confirmed:
         return const DeliveryStatusPresentation(
-          label: 'Listo para retirar',
-          title: 'Pedido listo para retirar',
+          label: 'Listo para retiro en local',
+          title: 'Pedido listo para retiro en local',
           message:
               'El pedido está listo en el comercio. Revisa los detalles antes de comenzar.',
         );
       case DeliveryTaskStatus.assigned:
         return const DeliveryStatusPresentation(
-          label: 'Asignado',
+          label: 'Repartidor asignado',
           title: 'Nueva entrega asignada',
           message:
               'Tienes una nueva entrega. Revisa los detalles para comenzar.',
@@ -99,6 +99,7 @@ class DeliveryStatusPresenter {
       'ARRIVING_TO_MERCHANT' ||
       'PICKED_UP' ||
       'PICKEDUP' ||
+      'IN_PROGRESS' ||
       'IN_TRANSIT' ||
       'HEADING_TO_CUSTOMER' ||
       'ON_THE_WAY' ||

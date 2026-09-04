@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/location/device_location_service.dart';
 import '../../../../core/location/external_map_launcher.dart';
+import '../../../../core/ui/app_copy.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/user_facing_text.dart';
 import '../../../../core/widgets/app_bottom_action_bar.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../../../core/widgets/app_shimmer_placeholder.dart';
@@ -99,14 +101,14 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Portal repartidor'),
+        title: const Text('Portal del repartidor'),
         actions: [
           _NotificationsPreviewButton(
             onViewAll: () =>
                 _selectSection(_CourierSection.notifications.index),
           ),
           IconButton(
-            tooltip: 'Cerrar sesion',
+            tooltip: 'Cerrar sesión',
             onPressed: () {
               ref.read(authViewModelProvider.notifier).logout();
             },
@@ -495,14 +497,14 @@ class _CourierDrawerHeader extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Pedidos Repartidor',
+            'Portal del repartidor',
             style: theme.textTheme.titleMedium,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
-            email ?? 'Sesion activa',
+            email ?? 'Sesión activa',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -622,7 +624,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
                 icon: Icons.search_off_outlined,
                 title: 'No hay entregas para mostrar',
                 subtitle: hasQuery
-                    ? 'No encontramos coincidencias con tu busqueda.'
+                    ? 'No encontramos coincidencias con tu búsqueda.'
                     : 'Prueba otro estado de entrega.',
               ),
             ),
@@ -1138,7 +1140,7 @@ class _DeliverySearchInput extends StatelessWidget {
                 controller: controller,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Buscar por comercio, cliente, direccion o pedido',
+                  hintText: 'Buscar por comercio, cliente, dirección o pedido',
                   hintStyle: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -1151,7 +1153,7 @@ class _DeliverySearchInput extends StatelessWidget {
             if (hasQuery)
               IconButton(
                 key: const ValueKey('delivery_search_clear_button'),
-                tooltip: 'Limpiar busqueda',
+                tooltip: 'Limpiar búsqueda',
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints.tightFor(
                   width: 36,
@@ -1395,7 +1397,7 @@ class _EarningsTab extends StatelessWidget {
         if (completed.isEmpty)
           const _InlineEmptyState(
             icon: Icons.payments_outlined,
-            title: 'Aun no hay entregas cobradas',
+            title: 'Aún no hay entregas cobradas',
           )
         else
           for (final delivery in completed) ...[
@@ -1464,10 +1466,12 @@ class _ProfileTab extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 _InfoRow(
-                  label: 'Courier ID',
-                  value: user?.courierId ?? 'Pendiente',
+                  label: 'Zona',
+                  value: UserFacingText.orFallback(
+                    shift.currentZone,
+                    fallback: 'Sin zona asignada',
+                  ),
                 ),
-                _InfoRow(label: 'Zona', value: shift.currentZone ?? 'Sin zona'),
                 _InfoRow(
                   label: 'Estado',
                   value: shift.isOnline ? 'Disponible' : 'Pausado',
@@ -1483,7 +1487,7 @@ class _ProfileTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Ubicacion', style: theme.textTheme.titleMedium),
+                Text('Ubicación', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
                 Text(
                   location == null
@@ -1494,7 +1498,7 @@ class _ProfileTab extends ConsumerWidget {
                 if (location?.accuracyMeters != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    'Precision ${location!.accuracyMeters!.toStringAsFixed(0)} m',
+                    'Precisión: ${location!.accuracyMeters!.toStringAsFixed(0)} m',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -1512,7 +1516,7 @@ class _ProfileTab extends ConsumerWidget {
                                 .captureLocation();
                           },
                     icon: const Icon(Icons.my_location_outlined),
-                    label: const Text('Capturar ubicacion'),
+                    label: const Text('Actualizar ubicación'),
                   ),
                 ),
               ],
@@ -1523,7 +1527,7 @@ class _ProfileTab extends ConsumerWidget {
         FilledButton.tonalIcon(
           onPressed: () => ref.read(authViewModelProvider.notifier).logout(),
           icon: const Icon(Icons.logout_outlined),
-          label: const Text('Cerrar sesion'),
+          label: const Text('Cerrar sesión'),
         ),
       ],
     );
@@ -1564,7 +1568,7 @@ class _EarningsSummary extends StatelessWidget {
                   AppIconLabelPill(
                     icon: Icons.trending_up_outlined,
                     label:
-                        '${(shift.acceptanceRate! * 100).toStringAsFixed(0)}% aceptacion',
+                        '${(shift.acceptanceRate! * 100).toStringAsFixed(0)}% de aceptación',
                   ),
               ],
             ),
@@ -1685,7 +1689,7 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
               const SizedBox(height: 2),
               Text(
                 requiresPriceConfirmation
-                    ? 'Confirma el precio antes del retiro'
+                    ? 'Confirma el precio antes del retiro en local'
                     : action.nextStepLabel,
                 style: theme.textTheme.bodySmall,
                 maxLines: 1,
@@ -1771,7 +1775,7 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
       AppToast.show(
         context,
         message: delivery.isCustom
-            ? 'Este pedido no tiene coordenadas válidas para los lugares A y B.'
+            ? 'Este pedido no tiene coordenadas válidas para el lugar de compra y el lugar de entrega.'
             : 'Este pedido no tiene coordenadas válidas para abrir la ruta.',
         type: AppToastType.error,
       );
@@ -1850,7 +1854,8 @@ class _CustomDeliveryPriceDialogState
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: 'Precio total (${widget.currency})',
+            labelText:
+                'Precio total (${CurrencyFormatter.displayName(widget.currency)})',
             helperText: 'Incluye el producto y los cargos acordados.',
           ),
           validator: (value) {
@@ -1929,7 +1934,7 @@ class _CustomDeliveryCard extends StatelessWidget {
             if (estimate != null) ...[
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Delivery estimado: ${_formatMoney(estimate, delivery.currency)}',
+                'Costo de entrega estimado: ${_formatMoney(estimate, delivery.currency)}',
                 style: theme.textTheme.bodyMedium,
               ),
             ],
@@ -2081,7 +2086,9 @@ class _DeliveryMapCard extends StatelessWidget {
                           ? Icons.looks_one_outlined
                           : Icons.delivery_dining_rounded,
                       color: scheme.primary,
-                      label: delivery.isCustom ? 'Lugar A' : 'Tu ubicación',
+                      label: delivery.isCustom
+                          ? 'Lugar de compra'
+                          : 'Tu ubicación',
                     ),
                   if (hasDropoffLocation)
                     _MapLegendItem(
@@ -2089,7 +2096,7 @@ class _DeliveryMapCard extends StatelessWidget {
                           ? Icons.looks_two_outlined
                           : Icons.person_pin_circle_rounded,
                       color: scheme.tertiary,
-                      label: delivery.isCustom ? 'Lugar B' : 'Cliente',
+                      label: delivery.isCustom ? 'Lugar de entrega' : 'Cliente',
                     ),
                 ],
               ),
@@ -2128,7 +2135,7 @@ class _DeliveryMapCard extends StatelessWidget {
                 (!hasPickupLocation || !hasDropoffLocation)) ...[
               const SizedBox(height: AppSpacing.md),
               Text(
-                'El pedido debe incluir coordenadas válidas para los lugares A y B.',
+                'El pedido debe incluir coordenadas válidas para el lugar de compra y el lugar de entrega.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -2151,7 +2158,7 @@ class _DeliveryMapCard extends StatelessWidget {
                 icon: const Icon(Icons.directions_outlined),
                 label: Text(
                   delivery.isCustom
-                      ? 'Ver lugares A y B en Google Maps'
+                      ? 'Ver ruta en Google Maps'
                       : 'Abrir con Google Maps',
                 ),
               ),
@@ -2206,14 +2213,14 @@ class _RouteDetailsCard extends StatelessWidget {
             _RoutePoint(
               icon: Icons.storefront_outlined,
               title: delivery.merchantName,
-              role: delivery.isCustom ? 'Origen externo' : 'Comercio',
+              role: delivery.isCustom ? 'Lugar de compra' : AppCopy.pickup,
               location: delivery.pickup,
             ),
             const SizedBox(height: AppSpacing.md),
             _RoutePoint(
               icon: Icons.person_pin_circle_outlined,
               title: delivery.customerName,
-              role: 'Cliente',
+              role: delivery.isCustom ? 'Lugar de entrega' : 'Cliente',
               location: delivery.dropoff,
             ),
           ],
@@ -2312,7 +2319,11 @@ class _TimelineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = const <String>['Asignado', 'En camino', 'Entregado'];
+    final steps = <String>[
+      DeliveryStatusPresenter.label(DeliveryTaskStatus.assigned),
+      DeliveryStatusPresenter.label(DeliveryTaskStatus.pickedUp),
+      DeliveryStatusPresenter.label(DeliveryTaskStatus.delivered),
+    ];
     final progressIndex = _timelineProgressIndex(status);
     final currentIndex = _timelineCurrentIndex(status);
 
@@ -2425,7 +2436,7 @@ class _OrderSummaryCard extends StatelessWidget {
                       : Icons.inventory_2_outlined,
                   label: delivery.isCustom
                       ? 'Pedido libre'
-                      : '${delivery.itemsCount} items',
+                      : AppCopy.articleCount(delivery.itemsCount),
                 ),
                 if (delivery.distanceKm != null)
                   AppIconLabelPill(
@@ -2464,7 +2475,10 @@ class _DeliveryNotesCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Notas cliente/comercio', style: theme.textTheme.titleSmall),
+            Text(
+              'Notas del cliente o comercio',
+              style: theme.textTheme.titleSmall,
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               notes == null || notes.isEmpty ? 'Sin notas adicionales.' : notes,
@@ -2508,20 +2522,20 @@ class _DeliverySheetAction {
         return const _DeliverySheetAction(
           leadingLabel: 'Estado',
           nextStepLabel: 'Pedido realizado',
-          buttonLabel: 'Sin asignar',
+          buttonLabel: 'Pendiente de asignación',
           isEnabled: false,
         );
       case DeliveryTaskStatus.confirmed:
         return const _DeliverySheetAction(
           leadingLabel: 'Estado',
           nextStepLabel: 'Pedido confirmado',
-          buttonLabel: 'Sin asignar',
+          buttonLabel: 'Pendiente de asignación',
           isEnabled: false,
         );
       case DeliveryTaskStatus.assigned:
         return const _DeliverySheetAction(
           leadingLabel: 'Próximo paso',
-          nextStepLabel: 'Retirar e iniciar el recorrido',
+          nextStepLabel: 'Confirmar retiro en local e iniciar el recorrido',
           buttonLabel: 'Iniciar entrega',
           isEnabled: true,
         );

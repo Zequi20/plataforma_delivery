@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/app_copy.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_pill.dart';
@@ -119,7 +120,7 @@ class DeliveryTaskCard extends StatelessWidget {
                 children: [
                   const AppIconLabelPill(
                     icon: Icons.delivery_dining_rounded,
-                    label: 'Delivery',
+                    label: AppCopy.homeDelivery,
                     padding: AppInsets.pillCompact,
                   ),
                   if (eta != null)
@@ -147,7 +148,7 @@ class DeliveryTaskCard extends StatelessWidget {
                     child: Text(
                       delivery.isCustom
                           ? 'Pedido libre'
-                          : '${delivery.itemsCount} items',
+                          : AppCopy.articleCount(delivery.itemsCount),
                       style: theme.textTheme.titleSmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -289,7 +290,7 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
                               : Icons.inventory_2_outlined,
                           label: delivery.isCustom
                               ? 'Pedido libre'
-                              : '${delivery.itemsCount} items',
+                              : AppCopy.articleCount(delivery.itemsCount),
                         ),
                         if (secondaryMeta != null) ...[
                           const SizedBox(width: AppSpacing.sm),

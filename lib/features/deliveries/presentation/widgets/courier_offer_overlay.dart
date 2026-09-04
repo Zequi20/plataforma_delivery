@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/app_copy.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../domain/entities/courier_offer.dart';
@@ -118,7 +119,9 @@ class CourierOfferOverlay extends StatelessWidget {
                           const SizedBox(height: AppSpacing.lg),
                           _RoutePoint(
                             icon: Icons.storefront_outlined,
-                            label: 'Retiro',
+                            label: order.isCustom
+                                ? 'Lugar de compra'
+                                : AppCopy.pickup,
                             value: order.pickup.address,
                           ),
                           const Padding(
@@ -130,7 +133,9 @@ class CourierOfferOverlay extends StatelessWidget {
                           ),
                           _RoutePoint(
                             icon: Icons.location_on_outlined,
-                            label: 'Entrega',
+                            label: order.isCustom
+                                ? 'Lugar de entrega'
+                                : AppCopy.homeDelivery,
                             value: order.dropoff.address,
                           ),
                           const Divider(height: 32),
@@ -158,7 +163,7 @@ class CourierOfferOverlay extends StatelessWidget {
                               if (order.isCustom &&
                                   order.estimatedDeliveryCost != null)
                                 _OfferFact(
-                                  label: 'Delivery estimado',
+                                  label: 'Costo de entrega estimado',
                                   value: CurrencyFormatter.formatGuarani(
                                     order.estimatedDeliveryCost!,
                                   ),

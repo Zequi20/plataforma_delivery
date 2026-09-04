@@ -47,12 +47,14 @@ DeliveryTaskStatus deliveryTaskStatusFromRaw(String? rawValue) {
       return DeliveryTaskStatus.confirmed;
     case 'ASSIGNED':
     case 'ACCEPTED':
+    case 'ORDER_ACCEPTED':
     case 'HEADING_TO_MERCHANT':
     case 'GOING_TO_MERCHANT':
     case 'ARRIVING_TO_MERCHANT':
       return DeliveryTaskStatus.assigned;
     case 'PICKED_UP':
     case 'PICKEDUP':
+    case 'IN_PROGRESS':
     case 'IN_TRANSIT':
     case 'HEADING_TO_CUSTOMER':
     case 'ON_THE_WAY':

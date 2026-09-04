@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y4pido_repartidor/features/deliveries/data/repositories/api_deliveries_repository.dart';
+import 'package:y4pido_repartidor/features/deliveries/domain/repositories/deliveries_repository.dart';
 
 void main() {
   test('reads customer coordinates from a GPS delivery address', () async {
@@ -197,6 +198,47 @@ void main() {
       expect(delivery.finalTotal, isNull);
     },
   );
+
+  test('does not expose technical backend error copy', () async {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          handler.reject(
+            DioException.badResponse(
+              statusCode: 409,
+              requestOptions: options,
+              response: Response<Object?>(
+                requestOptions: options,
+                statusCode: 409,
+                data: const <String, Object?>{
+                  'title': 'Conflict',
+                  'detail': 'Order status changed to IN_PROGRESS',
+                  'status': 409,
+                },
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    final repository = ApiDeliveriesRepository(
+      dio: dio,
+      ordersBaseUrl: 'https://orders.test/api/v1',
+      authBaseUrl: 'https://auth.test/api/v1',
+    );
+
+    await expectLater(
+      repository.loadDashboard(),
+      throwsA(
+        isA<DeliveriesException>().having(
+          (error) => error.message,
+          'message',
+          'El pedido cambió recientemente. Actualiza la lista e intenta nuevamente.',
+        ),
+      ),
+    );
+  });
 }
 
 ApiDeliveriesRepository _repositoryFor(Object? payload) {

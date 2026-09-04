@@ -1,3 +1,4 @@
+import '../../../core/utils/user_facing_text.dart';
 import '../../deliveries/presentation/utils/delivery_status_presenter.dart';
 import '../domain/notification_identity.dart';
 
@@ -43,8 +44,8 @@ NotificationCopy _safeFallbackCopy(String fallbackTitle, String fallbackBody) {
   final title = fallbackTitle.trim();
   final body = fallbackBody.trim();
   if (title.isNotEmpty &&
-      !_containsTechnicalText(title) &&
-      !_containsTechnicalText(body)) {
+      !UserFacingText.containsTechnicalValue(title) &&
+      !UserFacingText.containsTechnicalValue(body)) {
     return NotificationCopy(
       title: title,
       body: body.isEmpty
@@ -101,27 +102,6 @@ bool _isDeliveryStatusSource(String source) {
       source == 'order.updated' ||
       source == 'orders.order.updated' ||
       source == 'orders.updated';
-}
-
-bool _containsTechnicalText(String text) {
-  final normalized = text.trim();
-  if (normalized.isEmpty) return false;
-  if (RegExp(
-    r'\b(status|state|enum|payload|id)\b',
-    caseSensitive: false,
-  ).hasMatch(normalized)) {
-    return true;
-  }
-  if (RegExp(r'\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b').hasMatch(normalized)) {
-    return true;
-  }
-  if (RegExp(
-    r'\b(PENDING|PLACED|READY|AVAILABLE|CONFIRMED|ASSIGNED|ACCEPTED|PICKEDUP|DELIVERED|COMPLETED|CANCELED|CANCELLED|REJECTED)\b',
-    caseSensitive: false,
-  ).hasMatch(normalized)) {
-    return true;
-  }
-  return RegExp(r'^[A-Z][A-Z0-9]{2,}$').hasMatch(normalized);
 }
 
 String? _readText(Object? value) {

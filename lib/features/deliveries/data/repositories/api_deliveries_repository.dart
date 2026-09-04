@@ -477,12 +477,12 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
           _readString(json, const ['customerName', 'clientName']) ??
           _readString(customer, const ['name', 'email']) ??
           'Cliente',
-      pickup: _mapLocation(pickupLocation, fallbackAddress: 'Retiro'),
+      pickup: _mapLocation(pickupLocation, fallbackAddress: 'Retiro en local'),
       dropoff: _mapLocation(
         dropoffLocation,
         fallbackAddress:
             _readString(json, const ['address', 'deliveryAddress']) ??
-            'Entrega',
+            'Entrega a domicilio',
       ),
       itemsCount:
           _readInt(json, const ['itemsCount', 'itemCount', 'totalItems']) ??
@@ -789,9 +789,6 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
 
   String _resolveNetworkError(DioException error) {
     final problem = error.problemDetails;
-    final problemMessage = problem?.message(preferViolation: true);
-    if (problemMessage != null) return problemMessage;
-
     final statusCode = resolveErrorStatusCode(error, details: problem);
     if (statusCode == null) {
       return 'No pudimos conectarnos. Revisa tu conexión e intenta nuevamente.';
@@ -802,9 +799,15 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
     if (statusCode == 403) {
       return 'Tu cuenta no tiene permiso para realizar esta acción.';
     }
+    if (statusCode == 400 || statusCode == 422) {
+      return 'Revisa los datos del pedido e intenta nuevamente.';
+    }
     if (statusCode == 404) return 'No encontramos este pedido.';
     if (statusCode == 409) {
       return 'El pedido cambió recientemente. Actualiza la lista e intenta nuevamente.';
+    }
+    if (statusCode == 429) {
+      return 'Realizaste demasiados intentos. Espera un momento y vuelve a intentar.';
     }
     if (statusCode >= 500) {
       return 'El servicio de pedidos no está disponible por el momento. Intenta más tarde.';

@@ -46,7 +46,7 @@ class DeliveryOrderItemsCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             if (items.isEmpty)
               Text(
-                'Sin productos detallados en esta orden.',
+                'No hay productos detallados en este pedido.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -106,23 +106,27 @@ class _OrderItemRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sku = item.sku?.trim();
+    final subtotal = item.unitPrice * item.quantity;
+    final formattedUnitPrice = _formatMoney(item.unitPrice, currency);
+    final formattedSubtotal = _formatMoney(subtotal, currency);
+    final semanticParts = <String>[
+      item.name,
+      if (sku != null && sku.isNotEmpty) 'SKU $sku',
+      'cantidad ${item.quantity}',
+      'precio unitario $formattedUnitPrice',
+      'subtotal $formattedSubtotal',
+    ];
 
     return Semantics(
-      label:
-          '${item.name}, cantidad ${item.quantity}, precio unitario '
-          '${_formatMoney(item.unitPrice, currency)}, subtotal '
-          '${_formatMoney(item.lineTotal, currency)}',
+      label: semanticParts.join(', '),
+      excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(item.name, style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.xs),
           Text(
-            sku == null || sku.isEmpty
-                ? 'Producto #${item.productId}'
-                : 'SKU $sku',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            item.name,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -130,17 +134,27 @@ class _OrderItemRow extends StatelessWidget {
             spacing: AppSpacing.lg,
             runSpacing: AppSpacing.xs,
             children: [
-              _OrderItemAmount(label: 'Cantidad', value: '${item.quantity}'),
+              _OrderItemAmount(
+                label: 'Cantidad',
+                value: '${item.quantity}',
+                emphasized: true,
+              ),
               _OrderItemAmount(
                 label: 'Precio unitario',
-                value: _formatMoney(item.unitPrice, currency),
+                value: formattedUnitPrice,
               ),
-              _OrderItemAmount(
-                label: 'Subtotal',
-                value: _formatMoney(item.lineTotal, currency),
-              ),
+              _OrderItemAmount(label: 'Subtotal', value: formattedSubtotal),
             ],
           ),
+          if (sku != null && sku.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'SKU: $sku',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -148,10 +162,15 @@ class _OrderItemRow extends StatelessWidget {
 }
 
 class _OrderItemAmount extends StatelessWidget {
-  const _OrderItemAmount({required this.label, required this.value});
+  const _OrderItemAmount({
+    required this.label,
+    required this.value,
+    this.emphasized = false,
+  });
 
   final String label;
   final String value;
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +185,12 @@ class _OrderItemAmount extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(value, style: theme.textTheme.bodyMedium),
+        Text(
+          value,
+          style: emphasized
+              ? theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700)
+              : theme.textTheme.bodyMedium,
+        ),
       ],
     );
   }

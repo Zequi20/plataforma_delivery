@@ -124,7 +124,7 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
       label: originPoint == null || destinationPoint == null
           ? 'Mapa con una ubicación de la entrega'
           : widget.isCustom
-          ? 'Mapa con los lugares A y B del pedido'
+          ? 'Mapa con el lugar de compra y el lugar de entrega del pedido'
           : 'Mapa con las ubicaciones del repartidor y del cliente',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -166,10 +166,12 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
                       width: 52,
                       height: 52,
                       child: _MapMarkerBadge(
-                        label: widget.isCustom ? 'Lugar A' : 'Tu ubicación',
+                        label: widget.isCustom
+                            ? 'Lugar de compra'
+                            : 'Tu ubicación',
                         backgroundColor: colorScheme.primary,
                         foregroundColor: colorScheme.onPrimary,
-                        symbol: widget.isCustom ? 'A' : null,
+                        symbol: widget.isCustom ? 'C' : null,
                         icon: Icons.delivery_dining_rounded,
                         iconSize: 28,
                       ),
@@ -185,10 +187,10 @@ class _CourierDeliveryMapState extends State<CourierDeliveryMap> {
                       width: 48,
                       height: 48,
                       child: _MapMarkerBadge(
-                        label: widget.isCustom ? 'Lugar B' : 'Cliente',
+                        label: widget.isCustom ? 'Lugar de entrega' : 'Cliente',
                         backgroundColor: colorScheme.tertiaryContainer,
                         foregroundColor: colorScheme.onTertiaryContainer,
-                        symbol: widget.isCustom ? 'B' : null,
+                        symbol: widget.isCustom ? 'E' : null,
                         icon: Icons.person_pin_circle_rounded,
                         iconSize: 27,
                       ),
