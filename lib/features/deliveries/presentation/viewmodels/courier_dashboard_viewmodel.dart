@@ -527,6 +527,63 @@ class CourierDashboardViewModel
     }
   }
 
+  Future<bool> updateEstimatedDelivery(
+    DeliveryTask delivery,
+    DateTime estimatedDeliveryAt,
+  ) async {
+    final current = state.asData?.value;
+    if (current == null) return false;
+    final version = delivery.version;
+    if (!delivery.isActive || version == null) {
+      state = AsyncData(
+        current.copyWith(
+          errorMessage: !delivery.isActive
+              ? 'La estimación no puede cambiarse en un pedido finalizado.'
+              : 'Actualiza la lista y vuelve a intentarlo.',
+          clearNotice: true,
+        ),
+      );
+      return false;
+    }
+    if (!estimatedDeliveryAt.isAfter(DateTime.now())) {
+      state = AsyncData(
+        current.copyWith(
+          errorMessage: 'La fecha y hora deben estar en el futuro.',
+          clearNotice: true,
+        ),
+      );
+      return false;
+    }
+
+    state = AsyncData(
+      current.copyWith(isUpdating: true, clearError: true, clearNotice: true),
+    );
+    try {
+      final updated = await ref
+          .read(deliveriesRepositoryProvider)
+          .updateEstimatedDelivery(
+            orderId: delivery.id,
+            estimatedDeliveryAt: estimatedDeliveryAt,
+            expectedVersion: version,
+          );
+      final latest = state.asData?.value ?? current;
+      state = AsyncData(
+        latest.copyWith(
+          snapshot: latest.snapshot.withDelivery(updated),
+          isUpdating: false,
+          noticeMessage: 'La hora estimada del pedido quedó actualizada.',
+        ),
+      );
+      return true;
+    } catch (error) {
+      final latest = state.asData?.value ?? current;
+      state = AsyncData(
+        latest.copyWith(isUpdating: false, errorMessage: _messageFor(error)),
+      );
+      return false;
+    }
+  }
+
   Future<bool> confirmCustomPrice(DeliveryTask delivery, double total) async {
     final current = state.asData?.value;
     if (current == null) return false;
@@ -997,8 +1054,8 @@ extension on CourierDashboardSnapshot {
       createdAt: incoming.createdAt ?? existing.createdAt,
       estimatedPickupAt:
           incoming.estimatedPickupAt ?? existing.estimatedPickupAt,
-      estimatedDropoffAt:
-          incoming.estimatedDropoffAt ?? existing.estimatedDropoffAt,
+      estimatedDeliveryAt:
+          incoming.estimatedDeliveryAt ?? existing.estimatedDeliveryAt,
       notes: incoming.notes ?? existing.notes,
       isCustom: incoming.isCustom || existing.isCustom,
       productDescription:

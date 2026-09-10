@@ -22,6 +22,12 @@ abstract class DeliveriesRepository {
     int? expectedVersion,
   });
 
+  Future<DeliveryTask> updateEstimatedDelivery({
+    required String orderId,
+    required DateTime estimatedDeliveryAt,
+    required int expectedVersion,
+  });
+
   Future<DeliveryTask> confirmCustomPrice({
     required String orderId,
     required double total,

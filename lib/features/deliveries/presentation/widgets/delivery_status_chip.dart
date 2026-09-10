@@ -23,6 +23,8 @@ class DeliveryStatusChip extends StatelessWidget {
           color: colors.foreground,
           fontWeight: FontWeight.w600,
         ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

@@ -70,6 +70,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
+    expect(find.text('Entrega estimada del pedido'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('edit_estimated_delivery_button')),
+      findsOneWidget,
+    );
+
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('delivery_map_card')),
       250,

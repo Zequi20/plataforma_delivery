@@ -307,6 +307,38 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
   }
 
   @override
+  Future<DeliveryTask> updateEstimatedDelivery({
+    required String orderId,
+    required DateTime estimatedDeliveryAt,
+    required int expectedVersion,
+  }) async {
+    try {
+      final response = await _dio.patch<Object?>(
+        '$ordersBaseUrl/orders/$orderId/estimated-delivery',
+        data: <String, Object?>{
+          'estimatedDeliveryAt': estimatedDeliveryAt.toUtc().toIso8601String(),
+          'expectedVersion': expectedVersion,
+        },
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+      final task = _mapDeliveryTask(_extractObject(response.data));
+      if (task == null) {
+        throw const DeliveriesException(
+          'No se pudo leer la estimación actualizada.',
+        );
+      }
+      return task;
+    } on DioException catch (error) {
+      throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  @override
   Future<DeliveryTask> confirmCustomPrice({
     required String orderId,
     required double total,
@@ -501,7 +533,9 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
         'estimatedPickupAt',
         'pickupEta',
       ]),
-      estimatedDropoffAt: _readDateTime(json, const [
+      estimatedDeliveryAt: _readDateTime(json, const [
+        'estimatedDeliveryAt',
+        'estimated_delivery_at',
         'estimatedDropoffAt',
         'deliveryEta',
         'eta',

@@ -123,6 +123,72 @@ void main() {
     expect(delivery.finalTotal, 105000);
   });
 
+  test('maps the canonical estimated delivery timestamp', () async {
+    final repository = _repositoryFor(<String, Object?>{
+      'data': <Object?>[
+        <String, Object?>{
+          'id': 'order-eta',
+          'status': 'ASSIGNED',
+          'estimatedDeliveryAt': '2026-09-06T19:30:00Z',
+        },
+      ],
+    });
+
+    final snapshot = await repository.loadDashboard();
+
+    expect(
+      snapshot.assignedDeliveries.single.estimatedDeliveryAt,
+      DateTime.utc(2026, 9, 6, 19, 30),
+    );
+  });
+
+  test('updates estimated delivery in UTC with optimistic version', () async {
+    String? requestedPath;
+    Map<String, dynamic>? requestedBody;
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          requestedPath = options.path;
+          requestedBody = Map<String, dynamic>.from(options.data as Map);
+          handler.resolve(
+            Response<Object?>(
+              requestOptions: options,
+              statusCode: 200,
+              data: <String, Object?>{
+                'data': <String, Object?>{
+                  'id': 'order-eta',
+                  'status': 'ASSIGNED',
+                  'version': 5,
+                  'estimatedDeliveryAt': '2026-09-06T20:45:00Z',
+                },
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final repository = ApiDeliveriesRepository(
+      dio: dio,
+      ordersBaseUrl: 'https://orders.test/api/v1',
+      authBaseUrl: 'https://auth.test/api/v1',
+    );
+
+    final updated = await repository.updateEstimatedDelivery(
+      orderId: 'order-eta',
+      estimatedDeliveryAt: DateTime.parse('2026-09-06T17:45:00-03:00'),
+      expectedVersion: 4,
+    );
+
+    expect(
+      requestedPath,
+      'https://orders.test/api/v1/orders/order-eta/estimated-delivery',
+    );
+    expect(requestedBody?['estimatedDeliveryAt'], '2026-09-06T20:45:00.000Z');
+    expect(requestedBody?['expectedVersion'], 4);
+    expect(updated.version, 5);
+  });
+
   test('calculates total from items when legacy response omits it', () async {
     final repository = _repositoryFor(<String, Object?>{
       'data': <Object?>[

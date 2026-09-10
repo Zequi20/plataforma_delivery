@@ -6,6 +6,7 @@ import '../../../../core/location/external_map_launcher.dart';
 import '../../../../core/ui/app_copy.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/estimated_delivery_formatter.dart';
 import '../../../../core/utils/user_facing_text.dart';
 import '../../../../core/widgets/app_bottom_action_bar.dart';
 import '../../../../core/widgets/app_pill.dart';
@@ -1635,6 +1636,14 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               _CurrentStatusCard(delivery: delivery),
+              const SizedBox(height: AppSpacing.md),
+              _EstimatedDeliveryCard(
+                delivery: delivery,
+                isBusy: isBusy,
+                onEdit: delivery.isActive
+                    ? () => _showEstimatedDeliveryPicker(context, ref, delivery)
+                    : null,
+              ),
               if (!delivery.isCustom) ...[
                 const SizedBox(height: AppSpacing.md),
                 DeliveryOrderItemsCard(delivery: delivery),
@@ -1749,6 +1758,52 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
         .confirmCustomPrice(delivery, total);
   }
 
+  Future<void> _showEstimatedDeliveryPicker(
+    BuildContext context,
+    WidgetRef ref,
+    DeliveryTask delivery,
+  ) async {
+    final now = DateTime.now();
+    final currentEstimate = delivery.estimatedDeliveryAt?.toLocal();
+    final initial = currentEstimate != null && currentEstimate.isAfter(now)
+        ? currentEstimate
+        : now.add(const Duration(minutes: 30));
+    final selectedDate = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 1, now.month, now.day),
+      helpText: 'Fecha estimada de entrega',
+    );
+    if (selectedDate == null || !context.mounted) return;
+
+    final selectedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+      helpText: 'Hora estimada de entrega',
+    );
+    if (selectedTime == null || !context.mounted) return;
+
+    final selected = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
+    );
+    if (!selected.isAfter(DateTime.now())) {
+      AppToast.show(
+        context,
+        message: 'Selecciona una fecha y hora futuras.',
+        type: AppToastType.error,
+      );
+      return;
+    }
+    await ref
+        .read(courierDashboardViewModelProvider.notifier)
+        .updateEstimatedDelivery(delivery, selected);
+  }
+
   Future<void> _openGoogleMaps(
     BuildContext context,
     WidgetRef ref, {
@@ -1806,6 +1861,64 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
         type: AppToastType.error,
       );
     }
+  }
+}
+
+class _EstimatedDeliveryCard extends StatelessWidget {
+  const _EstimatedDeliveryCard({
+    required this.delivery,
+    required this.isBusy,
+    required this.onEdit,
+  });
+
+  final DeliveryTask delivery;
+  final bool isBusy;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final estimate = delivery.estimatedDeliveryAt;
+    return Card(
+      child: Padding(
+        padding: AppInsets.card,
+        child: Row(
+          children: [
+            Icon(
+              Icons.event_available_outlined,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Entrega estimada del pedido',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    estimate == null
+                        ? 'Sin hora estimada'
+                        : formatEstimatedDeliveryAt(estimate),
+                    key: const ValueKey('estimated_delivery_value'),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+            if (onEdit != null)
+              IconButton(
+                key: const ValueKey('edit_estimated_delivery_button'),
+                tooltip: 'Cambiar fecha y hora estimadas',
+                onPressed: isBusy ? null : onEdit,
+                icon: const Icon(Icons.edit_calendar_outlined),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

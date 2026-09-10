@@ -138,7 +138,11 @@ void main() {
         await _ensureVisible(tester, acceptButton);
         await tester.tap(acceptButton);
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('delivery_reg_custom')));
+        final acceptedDelivery = find.byKey(
+          const ValueKey('delivery_reg_custom'),
+        );
+        await _ensureVisible(tester, acceptedDelivery);
+        await tester.tap(acceptedDelivery);
         await tester.pumpAndSettle();
 
         expect(find.text('Pedido libre'), findsWidgets);
@@ -146,6 +150,15 @@ void main() {
           find.byKey(const ValueKey('delivery_order_items_card')),
           findsNothing,
         );
+        await tester.scrollUntilVisible(
+          find.text('Precio final pendiente de confirmación'),
+          180,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey('delivery_details_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pump();
         expect(
           find.text('Precio final pendiente de confirmación'),
           findsOneWidget,

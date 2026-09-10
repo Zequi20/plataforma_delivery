@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/ui/app_copy.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/estimated_delivery_formatter.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../domain/entities/delivery_task.dart';
 import 'delivery_status_chip.dart';
@@ -40,7 +41,9 @@ class DeliveryTaskCard extends StatelessWidget {
       delivery.earningsAmount,
       delivery.currency,
     );
-    final eta = _formatDeliveryEta(delivery.estimatedDropoffAt);
+    final eta = delivery.estimatedDeliveryAt == null
+        ? null
+        : formatEstimatedDeliveryAt(delivery.estimatedDeliveryAt!);
 
     return Card(
       child: InkWell(
@@ -207,7 +210,9 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
       delivery.earningsAmount,
       delivery.currency,
     );
-    final eta = _formatDeliveryEta(delivery.estimatedDropoffAt);
+    final eta = delivery.estimatedDeliveryAt == null
+        ? null
+        : formatEstimatedDeliveryAt(delivery.estimatedDeliveryAt!);
     final distance = delivery.distanceKm == null
         ? null
         : '${delivery.distanceKm!.toStringAsFixed(1)} km';
@@ -237,6 +242,7 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
+                          flex: 3,
                           child: Text(
                             delivery.merchantName,
                             style: theme.textTheme.titleSmall,
@@ -245,9 +251,12 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
-                        DeliveryStatusChip(
-                          status: delivery.status,
-                          rawStatus: delivery.rawStatus,
+                        Flexible(
+                          flex: 2,
+                          child: DeliveryStatusChip(
+                            status: delivery.status,
+                            rawStatus: delivery.rawStatus,
+                          ),
                         ),
                       ],
                     ),
@@ -284,36 +293,38 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        _CompactDeliveryMeta(
-                          icon: delivery.isCustom
-                              ? Icons.edit_note_outlined
-                              : Icons.inventory_2_outlined,
-                          label: delivery.isCustom
-                              ? 'Pedido libre'
-                              : AppCopy.articleCount(delivery.itemsCount),
+                        Flexible(
+                          flex: 2,
+                          child: _CompactDeliveryMeta(
+                            icon: delivery.isCustom
+                                ? Icons.edit_note_outlined
+                                : Icons.inventory_2_outlined,
+                            label: delivery.isCustom
+                                ? 'Pedido libre'
+                                : AppCopy.articleCount(delivery.itemsCount),
+                          ),
                         ),
                         if (secondaryMeta != null) ...[
                           const SizedBox(width: AppSpacing.sm),
-                          _CompactDeliveryMeta(
-                            icon: eta == null
-                                ? Icons.route_outlined
-                                : Icons.schedule_outlined,
-                            label: secondaryMeta,
+                          Flexible(
+                            flex: 2,
+                            child: _CompactDeliveryMeta(
+                              icon: eta == null
+                                  ? Icons.route_outlined
+                                  : Icons.schedule_outlined,
+                              label: secondaryMeta,
+                            ),
                           ),
                         ],
                         if (money != null) ...[
-                          const Spacer(),
                           const SizedBox(width: AppSpacing.sm),
                           Flexible(
-                            child: Text(
-                              money,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
+                            flex: 2,
+                            child: _CompactDeliveryMeta(
+                              icon: Icons.payments_outlined,
+                              label: money,
+                              color: scheme.primary,
+                              emphasized: true,
                             ),
                           ),
                         ],
@@ -338,28 +349,38 @@ class _CompactDeliveryTaskCard extends StatelessWidget {
 }
 
 class _CompactDeliveryMeta extends StatelessWidget {
-  const _CompactDeliveryMeta({required this.icon, required this.label});
+  const _CompactDeliveryMeta({
+    required this.icon,
+    required this.label,
+    this.color,
+    this.emphasized = false,
+  });
 
   final IconData icon;
   final String label;
+  final Color? color;
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final foregroundColor = color ?? theme.colorScheme.onSurfaceVariant;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+        Icon(icon, size: 14, color: foregroundColor),
         const SizedBox(width: 3),
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
+        Flexible(
+          child: Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: foregroundColor,
+              fontWeight: emphasized ? FontWeight.w700 : null,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
@@ -406,13 +427,6 @@ class _MerchantAvatar extends StatelessWidget {
     }
     return Icons.storefront_rounded;
   }
-}
-
-String? _formatDeliveryEta(DateTime? target) {
-  if (target == null) return null;
-  final minutes = target.difference(DateTime.now()).inMinutes;
-  if (minutes <= 0) return null;
-  return '~$minutes min';
 }
 
 String? _formatDeliveryMoney(double? amount, String currency) {

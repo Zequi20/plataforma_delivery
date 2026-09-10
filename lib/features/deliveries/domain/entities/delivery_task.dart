@@ -22,7 +22,7 @@ class DeliveryTask {
     this.earningsAmount,
     this.createdAt,
     this.estimatedPickupAt,
-    this.estimatedDropoffAt,
+    this.estimatedDeliveryAt,
     this.version,
     this.notes,
     this.isCustom = false,
@@ -48,7 +48,7 @@ class DeliveryTask {
   final double? earningsAmount;
   final DateTime? createdAt;
   final DateTime? estimatedPickupAt;
-  final DateTime? estimatedDropoffAt;
+  final DateTime? estimatedDeliveryAt;
   final int? version;
   final String? notes;
   final bool isCustom;
@@ -79,7 +79,7 @@ class DeliveryTask {
     double? earningsAmount,
     DateTime? createdAt,
     DateTime? estimatedPickupAt,
-    DateTime? estimatedDropoffAt,
+    DateTime? estimatedDeliveryAt,
     int? version,
     String? notes,
     bool? isCustom,
@@ -105,7 +105,7 @@ class DeliveryTask {
       earningsAmount: earningsAmount ?? this.earningsAmount,
       createdAt: createdAt ?? this.createdAt,
       estimatedPickupAt: estimatedPickupAt ?? this.estimatedPickupAt,
-      estimatedDropoffAt: estimatedDropoffAt ?? this.estimatedDropoffAt,
+      estimatedDeliveryAt: estimatedDeliveryAt ?? this.estimatedDeliveryAt,
       version: version ?? this.version,
       notes: notes ?? this.notes,
       isCustom: isCustom ?? this.isCustom,

@@ -131,6 +131,37 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   @override
+  Future<DeliveryTask> updateEstimatedDelivery({
+    required String orderId,
+    required DateTime estimatedDeliveryAt,
+    required int expectedVersion,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    final delivery = _find(orderId);
+    if (!delivery.isActive) {
+      throw const DeliveriesException(
+        'La estimación no puede cambiarse en un pedido finalizado.',
+      );
+    }
+    if ((delivery.version ?? 0) != expectedVersion) {
+      throw const DeliveriesException(
+        'El pedido cambió. Actualiza e intenta nuevamente.',
+      );
+    }
+    if (!estimatedDeliveryAt.isAfter(DateTime.now())) {
+      throw const DeliveriesException(
+        'La hora estimada debe estar en el futuro.',
+      );
+    }
+    final updated = delivery.copyWith(
+      estimatedDeliveryAt: estimatedDeliveryAt.toUtc(),
+      version: (delivery.version ?? 0) + 1,
+    );
+    _replace(updated);
+    return updated;
+  }
+
+  @override
   Future<DeliveryTask> confirmCustomPrice({
     required String orderId,
     required double total,
@@ -301,7 +332,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         earningsAmount: 12000,
         createdAt: now.subtract(const Duration(minutes: 18)),
         estimatedPickupAt: now.add(const Duration(minutes: 6)),
-        estimatedDropoffAt: now.add(const Duration(minutes: 24)),
+        estimatedDeliveryAt: now.add(const Duration(minutes: 24)),
         version: 3,
         notes: 'Confirmar bebida antes de retirar.',
       ),
@@ -330,7 +361,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         earningsAmount: 10000,
         createdAt: now.subtract(const Duration(minutes: 5)),
         estimatedPickupAt: now.add(const Duration(minutes: 12)),
-        estimatedDropoffAt: now.add(const Duration(minutes: 32)),
+        estimatedDeliveryAt: now.add(const Duration(minutes: 32)),
         version: 1,
       ),
       DeliveryTask(
@@ -357,7 +388,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         earningsAmount: 8500,
         createdAt: now.subtract(const Duration(minutes: 2)),
         estimatedPickupAt: now.add(const Duration(minutes: 9)),
-        estimatedDropoffAt: now.add(const Duration(minutes: 28)),
+        estimatedDeliveryAt: now.add(const Duration(minutes: 28)),
         version: 1,
       ),
       DeliveryTask(
@@ -373,7 +404,9 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
         distanceKm: 2.8,
         earningsAmount: 9000,
         createdAt: now.subtract(const Duration(hours: 2)),
-        estimatedDropoffAt: now.subtract(const Duration(hours: 1, minutes: 25)),
+        estimatedDeliveryAt: now.subtract(
+          const Duration(hours: 1, minutes: 25),
+        ),
         version: 4,
       ),
       DeliveryTask(
