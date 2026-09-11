@@ -1,4 +1,5 @@
 import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/entities/order_status_contract.dart';
 
 class DeliveryStatusPresentation {
   const DeliveryStatusPresentation({
@@ -80,37 +81,19 @@ class DeliveryStatusPresenter {
   }
 
   static String label(DeliveryTaskStatus status, {String? rawStatus}) {
+    if (rawStatus == null || isKnownRawStatus(rawStatus)) {
+      return orderStatusContractLabel(
+        status: status.apiValue,
+        audience: 'courier',
+      );
+    }
     return presentation(status, rawStatus: rawStatus).label;
   }
 
   static bool isKnownRawStatus(String rawStatus) {
-    return switch (normalize(rawStatus)) {
-      'PENDING' ||
-      'PLACED' ||
-      'READY' ||
-      'READY_FOR_PICKUP' ||
-      'AVAILABLE' ||
-      'CONFIRMED' ||
-      'ASSIGNED' ||
-      'ACCEPTED' ||
-      'ORDER_ACCEPTED' ||
-      'HEADING_TO_MERCHANT' ||
-      'GOING_TO_MERCHANT' ||
-      'ARRIVING_TO_MERCHANT' ||
-      'PICKED_UP' ||
-      'PICKEDUP' ||
-      'IN_PROGRESS' ||
-      'IN_TRANSIT' ||
-      'HEADING_TO_CUSTOMER' ||
-      'ON_THE_WAY' ||
-      'OUT_FOR_DELIVERY' ||
-      'DELIVERED' ||
-      'COMPLETED' ||
-      'CANCELLED' ||
-      'CANCELED' ||
-      'REJECTED' => true,
-      _ => false,
-    };
+    final normalized = normalize(rawStatus);
+    return normalizeCanonicalOrderStatus(normalized) != null ||
+        normalized == 'IN_PROGRESS';
   }
 
   static String? normalize(String? rawStatus) {

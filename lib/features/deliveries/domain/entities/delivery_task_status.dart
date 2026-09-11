@@ -1,3 +1,5 @@
+import 'order_status_contract.dart';
+
 enum DeliveryTaskStatus {
   placed,
   confirmed,
@@ -9,20 +11,7 @@ enum DeliveryTaskStatus {
 
 extension DeliveryTaskStatusX on DeliveryTaskStatus {
   String get apiValue {
-    switch (this) {
-      case DeliveryTaskStatus.placed:
-        return 'PLACED';
-      case DeliveryTaskStatus.confirmed:
-        return 'CONFIRMED';
-      case DeliveryTaskStatus.assigned:
-        return 'ASSIGNED';
-      case DeliveryTaskStatus.pickedUp:
-        return 'PICKED_UP';
-      case DeliveryTaskStatus.delivered:
-        return 'DELIVERED';
-      case DeliveryTaskStatus.canceled:
-        return 'CANCELED';
-    }
+    return orderStatusValues[index];
   }
 
   bool get isActive {
@@ -36,37 +25,26 @@ DeliveryTaskStatus deliveryTaskStatusFromRaw(String? rawValue) {
   if (raw == null || raw.isEmpty) return DeliveryTaskStatus.placed;
 
   final normalized = raw.toUpperCase().replaceAll(RegExp(r'[\s\-]'), '_');
-  switch (normalized) {
-    case 'PENDING':
+  // IN_PROGRESS is retained as a courier-only legacy alias. The canonical
+  // contract intentionally leaves it out because customer-facing copies use
+  // that value for preparation while courier payloads use it for transit.
+  if (normalized == 'IN_PROGRESS') return DeliveryTaskStatus.pickedUp;
+
+  switch (normalizeCanonicalOrderStatus(normalized)) {
     case 'PLACED':
       return DeliveryTaskStatus.placed;
-    case 'READY':
-    case 'READY_FOR_PICKUP':
-    case 'AVAILABLE':
     case 'CONFIRMED':
       return DeliveryTaskStatus.confirmed;
     case 'ASSIGNED':
-    case 'ACCEPTED':
-    case 'ORDER_ACCEPTED':
-    case 'HEADING_TO_MERCHANT':
-    case 'GOING_TO_MERCHANT':
-    case 'ARRIVING_TO_MERCHANT':
       return DeliveryTaskStatus.assigned;
     case 'PICKED_UP':
-    case 'PICKEDUP':
-    case 'IN_PROGRESS':
-    case 'IN_TRANSIT':
-    case 'HEADING_TO_CUSTOMER':
-    case 'ON_THE_WAY':
-    case 'OUT_FOR_DELIVERY':
       return DeliveryTaskStatus.pickedUp;
     case 'DELIVERED':
-    case 'COMPLETED':
       return DeliveryTaskStatus.delivered;
-    case 'CANCELLED':
     case 'CANCELED':
-    case 'REJECTED':
       return DeliveryTaskStatus.canceled;
+    case null:
+      return DeliveryTaskStatus.placed;
   }
 
   return DeliveryTaskStatus.placed;

@@ -20,6 +20,7 @@ import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
+import '../../domain/entities/order_status_contract.dart';
 import '../utils/delivery_status_presenter.dart';
 import '../viewmodels/courier_dashboard_viewmodel.dart';
 import '../widgets/courier_delivery_map.dart';
@@ -2693,35 +2694,15 @@ DeliveryTask? _findDelivery(CourierDashboardSnapshot? snapshot, String id) {
 }
 
 int _timelineProgressIndex(DeliveryTaskStatus status) {
-  switch (status) {
-    case DeliveryTaskStatus.placed:
-    case DeliveryTaskStatus.confirmed:
-      return -1;
-    case DeliveryTaskStatus.assigned:
-      return 0;
-    case DeliveryTaskStatus.pickedUp:
-      return 1;
-    case DeliveryTaskStatus.delivered:
-      return 2;
-    case DeliveryTaskStatus.canceled:
-      return -1;
-  }
+  return orderStatusVisualTimeline(fulfillmentType: 'DELIVERY').indexOf(
+    status.apiValue,
+  );
 }
 
 int _timelineCurrentIndex(DeliveryTaskStatus status) {
-  switch (status) {
-    case DeliveryTaskStatus.placed:
-    case DeliveryTaskStatus.confirmed:
-      return 0;
-    case DeliveryTaskStatus.assigned:
-      return 0;
-    case DeliveryTaskStatus.pickedUp:
-      return 1;
-    case DeliveryTaskStatus.delivered:
-      return 2;
-    case DeliveryTaskStatus.canceled:
-      return -1;
-  }
+  if (status == DeliveryTaskStatus.canceled) return -1;
+  final progressIndex = _timelineProgressIndex(status);
+  return progressIndex < 0 ? 0 : progressIndex;
 }
 
 String _coordinatesLabel(DeliveryLocation location) {
