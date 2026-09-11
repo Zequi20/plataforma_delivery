@@ -28,7 +28,7 @@ AppNotification? appNotificationFromRemoteMessage(RemoteMessage message) {
     return null;
   }
 
-  final receivedAt = (message.sentTime ?? DateTime.now()).toLocal();
+  final receivedAt = (message.sentTime ?? DateTime.now()).toUtc();
   final orderId =
       _readText(message.data['orderId']) ?? _readText(message.data['order_id']);
   final assignmentId =

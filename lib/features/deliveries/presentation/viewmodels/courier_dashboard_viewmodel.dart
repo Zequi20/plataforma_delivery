@@ -259,7 +259,7 @@ class CourierDashboardViewModel
             body:
                 'Pedido ${delivery.code} de ${delivery.merchantName}. '
                 '${presentation.message}',
-            receivedAt: DateTime.now(),
+            receivedAt: DateTime.now().toUtc(),
             source: courierAssignmentNotificationSource,
           ),
         );
@@ -275,7 +275,7 @@ class CourierDashboardViewModel
             body:
                 'Pedido ${offer.order.code} de ${offer.order.merchantName}. '
                 'Responde antes de que termine el tiempo.',
-            receivedAt: DateTime.now(),
+            receivedAt: DateTime.now().toUtc(),
             source: courierOfferNotificationSource,
           ),
         );

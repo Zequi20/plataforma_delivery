@@ -1,15 +1,21 @@
+import 'business_datetime.dart';
+
 String formatEstimatedDeliveryAt(DateTime value, {DateTime? now}) {
-  final localValue = value.toLocal();
-  final localNow = (now ?? DateTime.now()).toLocal();
-  final valueDay = DateTime(localValue.year, localValue.month, localValue.day);
-  final today = DateTime(localNow.year, localNow.month, localNow.day);
+  final businessValue = toBusinessTime(value);
+  final businessNow = toBusinessTime(now ?? DateTime.now());
+  final valueDay = DateTime(
+    businessValue.year,
+    businessValue.month,
+    businessValue.day,
+  );
+  final today = DateTime(businessNow.year, businessNow.month, businessNow.day);
   final dayDifference = valueDay.difference(today).inDays;
   final time =
-      '${_twoDigits(localValue.hour)}:${_twoDigits(localValue.minute)}';
+      '${_twoDigits(businessValue.hour)}:${_twoDigits(businessValue.minute)}';
 
   if (dayDifference == 0) return 'Hoy, $time';
   if (dayDifference == 1) return 'Mañana, $time';
-  return '${localValue.day} ${_monthAbbreviation(localValue.month)}, $time';
+  return '${businessValue.day} ${_monthAbbreviation(businessValue.month)}, $time';
 }
 
 String _twoDigits(int value) => value.toString().padLeft(2, '0');

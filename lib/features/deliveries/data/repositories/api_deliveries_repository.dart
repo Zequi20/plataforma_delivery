@@ -6,6 +6,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../../core/config/app_env.dart';
 import '../../../../core/network/problem_details.dart';
+import '../../../../core/utils/api_datetime.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/courier_offer.dart';
 import '../../domain/entities/courier_location_sample.dart';
@@ -814,8 +815,7 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
     for (final key in keys) {
       final raw = json[key];
       if (raw == null) continue;
-      if (raw is DateTime) return raw;
-      final parsed = DateTime.tryParse(raw.toString());
+      final parsed = parseApiInstant(raw);
       if (parsed != null) return parsed;
     }
     return null;

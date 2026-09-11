@@ -5,6 +5,7 @@ import '../../../../core/location/device_location_service.dart';
 import '../../../../core/location/external_map_launcher.dart';
 import '../../../../core/ui/app_copy.dart';
 import '../../../../core/ui/app_tokens.dart';
+import '../../../../core/utils/business_datetime.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/estimated_delivery_formatter.dart';
 import '../../../../core/utils/user_facing_text.dart';
@@ -425,7 +426,7 @@ class _NotificationsPreviewItem extends StatelessWidget {
 }
 
 String _relativeNotificationTime(DateTime date) {
-  final difference = DateTime.now().difference(date);
+  final difference = DateTime.now().toUtc().difference(date.toUtc());
   if (difference.isNegative || difference.inMinutes < 1) return 'Ahora';
   if (difference.inMinutes < 60) return 'Hace ${difference.inMinutes} min';
   if (difference.inHours < 24) return 'Hace ${difference.inHours} h';
@@ -1763,8 +1764,10 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
     WidgetRef ref,
     DeliveryTask delivery,
   ) async {
-    final now = DateTime.now();
-    final currentEstimate = delivery.estimatedDeliveryAt?.toLocal();
+    final now = toBusinessTime(DateTime.now());
+    final currentEstimate = delivery.estimatedDeliveryAt == null
+        ? null
+        : toBusinessTime(delivery.estimatedDeliveryAt!);
     final initial = currentEstimate != null && currentEstimate.isAfter(now)
         ? currentEstimate
         : now.add(const Duration(minutes: 30));
@@ -1784,14 +1787,14 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
     );
     if (selectedTime == null || !context.mounted) return;
 
-    final selected = DateTime(
+    final selected = businessTimeToUtc(
       selectedDate.year,
       selectedDate.month,
       selectedDate.day,
       selectedTime.hour,
       selectedTime.minute,
     );
-    if (!selected.isAfter(DateTime.now())) {
+    if (!selected.isAfter(DateTime.now().toUtc())) {
       AppToast.show(
         context,
         message: 'Selecciona una fecha y hora futuras.',

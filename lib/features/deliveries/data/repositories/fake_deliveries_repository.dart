@@ -257,7 +257,7 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
   }
 
   static List<DeliveryTask> _seedDeliveries() {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc();
     return <DeliveryTask>[
       DeliveryTask(
         id: 'o_4200',
