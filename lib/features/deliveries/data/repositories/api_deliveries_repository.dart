@@ -16,7 +16,9 @@ import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../../domain/entities/delivery_update.dart';
+import '../../domain/entities/operational_message.dart';
 import '../../domain/repositories/deliveries_repository.dart';
+import '../operational_message_error_mapper.dart';
 
 class ApiDeliveriesRepository implements DeliveriesRepository {
   ApiDeliveriesRepository({
@@ -368,6 +370,71 @@ class ApiDeliveriesRepository implements DeliveriesRepository {
       return task;
     } on DioException catch (error) {
       throw DeliveriesException(_resolveNetworkError(error));
+    }
+  }
+
+  @override
+  Future<OperationalMessage> sendOperationalMessage({
+    required String orderId,
+    required OperationalMessageType type,
+    String? text,
+  }) async {
+    final normalizedOrderId = orderId.trim();
+    final normalizedText = text?.trim();
+    if (normalizedOrderId.isEmpty) {
+      throw const OperationalMessageException(
+        'No se pudo identificar el pedido.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+    if (type.requiresText &&
+        (normalizedText == null || normalizedText.isEmpty)) {
+      throw const OperationalMessageException(
+        'Escribe un mensaje antes de enviarlo.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+    if (type.requiresText && normalizedText!.length > 300) {
+      throw const OperationalMessageException(
+        'El mensaje no puede superar los 300 caracteres.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+    if (!type.requiresText &&
+        normalizedText != null &&
+        normalizedText.isNotEmpty) {
+      throw const OperationalMessageException(
+        'Los mensajes predefinidos no admiten texto adicional.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+
+    try {
+      final response = await _dio.post<Object?>(
+        '$ordersBaseUrl/orders/${Uri.encodeComponent(normalizedOrderId)}/messages',
+        data: <String, Object?>{
+          'type': type.apiValue,
+          if (type.requiresText) 'text': normalizedText,
+        },
+        options: Options(
+          headers: const {
+            'Accept': apiAcceptHeader,
+            'Content-Type': apiJsonMediaType,
+          },
+        ),
+      );
+      final payload = _extractObject(response.data);
+      if (payload == null) {
+        throw const FormatException('Missing operational message payload.');
+      }
+      return OperationalMessage.fromJson(payload);
+    } on DioException catch (error) {
+      throw operationalMessageExceptionFromDio(error);
+    } on FormatException {
+      throw const OperationalMessageException(
+        'No pudimos leer el mensaje enviado.',
+        failure: OperationalMessageFailure.unknown,
+      );
     }
   }
 

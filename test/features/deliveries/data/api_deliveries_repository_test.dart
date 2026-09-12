@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y4pido_repartidor/features/deliveries/data/repositories/api_deliveries_repository.dart';
+import 'package:y4pido_repartidor/features/deliveries/domain/entities/operational_message.dart';
 import 'package:y4pido_repartidor/features/deliveries/domain/repositories/deliveries_repository.dart';
 
 void main() {
@@ -305,6 +306,144 @@ void main() {
       ),
     );
   });
+
+  test(
+    'sends a predefined operational message with the canonical payload',
+    () async {
+      String? requestedPath;
+      Map<String, dynamic>? requestedBody;
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requestedPath = options.path;
+            requestedBody = Map<String, dynamic>.from(options.data as Map);
+            handler.resolve(
+              Response<Object?>(
+                requestOptions: options,
+                statusCode: 201,
+                data: <String, Object?>{
+                  'data': <String, Object?>{
+                    'id': 17,
+                    'orderId': 4201,
+                    'senderId': 91,
+                    'courierId': 7,
+                    'type': 'ARRIVING',
+                    'text': 'Estoy llegando.',
+                    'createdAt': '2026-09-12T15:00:00Z',
+                  },
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final repository = ApiDeliveriesRepository(
+        dio: dio,
+        ordersBaseUrl: 'https://orders.test/api/v1',
+      );
+
+      final message = await repository.sendOperationalMessage(
+        orderId: '4201',
+        type: OperationalMessageType.arriving,
+      );
+
+      expect(requestedPath, 'https://orders.test/api/v1/orders/4201/messages');
+      expect(requestedBody, <String, dynamic>{'type': 'ARRIVING'});
+      expect(message.type, OperationalMessageType.arriving);
+      expect(message.text, 'Estoy llegando.');
+    },
+  );
+
+  test(
+    'maps a forbidden operational message response to a typed failure',
+    () async {
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.reject(
+              DioException.badResponse(
+                statusCode: 403,
+                requestOptions: options,
+                response: Response<Object?>(
+                  requestOptions: options,
+                  statusCode: 403,
+                  data: const <String, Object?>{
+                    'title': 'Forbidden',
+                    'detail': 'Only the assigned courier can send messages',
+                    'status': 403,
+                    'code': 'MESSAGE_SENDER_NOT_ASSIGNED',
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      final repository = ApiDeliveriesRepository(
+        dio: dio,
+        ordersBaseUrl: 'https://orders.test/api/v1',
+      );
+
+      await expectLater(
+        repository.sendOperationalMessage(
+          orderId: '4201',
+          type: OperationalMessageType.arriving,
+        ),
+        throwsA(
+          isA<OperationalMessageException>().having(
+            (error) => error.failure,
+            'failure',
+            OperationalMessageFailure.forbidden,
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'maps connectivity failures to a safe operational message error',
+    () async {
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                type: DioExceptionType.connectionError,
+              ),
+            );
+          },
+        ),
+      );
+      final repository = ApiDeliveriesRepository(
+        dio: dio,
+        ordersBaseUrl: 'https://orders.test/api/v1',
+      );
+
+      await expectLater(
+        repository.sendOperationalMessage(
+          orderId: '4201',
+          type: OperationalMessageType.arriving,
+        ),
+        throwsA(
+          isA<OperationalMessageException>()
+              .having(
+                (error) => error.failure,
+                'failure',
+                OperationalMessageFailure.network,
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                contains('conectarnos'),
+              ),
+        ),
+      );
+    },
+  );
 }
 
 ApiDeliveriesRepository _repositoryFor(Object? payload) {

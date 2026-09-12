@@ -9,6 +9,7 @@ import '../../domain/entities/delivery_location.dart';
 import '../../domain/entities/delivery_task.dart';
 import '../../domain/entities/delivery_task_status.dart';
 import '../../domain/entities/delivery_update.dart';
+import '../../domain/entities/operational_message.dart';
 import '../../domain/repositories/deliveries_repository.dart';
 
 class FakeDeliveriesRepository implements DeliveriesRepository {
@@ -25,8 +26,11 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
       StreamController<DeliveryUpdate>.broadcast();
   bool _isOnline = true;
   CourierOffer? _currentOffer;
+  int _messageSequence = 1;
   String? lastLocationOrderId;
   CourierLocationSample? lastLocation;
+  final List<OperationalMessage> sentOperationalMessages =
+      <OperationalMessage>[];
 
   @override
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId}) async {
@@ -197,6 +201,57 @@ class FakeDeliveriesRepository implements DeliveriesRepository {
     _find(orderId);
     lastLocationOrderId = orderId;
     lastLocation = location;
+  }
+
+  @override
+  Future<OperationalMessage> sendOperationalMessage({
+    required String orderId,
+    required OperationalMessageType type,
+    String? text,
+  }) async {
+    await Future<void>.delayed(_artificialDelay);
+    final delivery = _find(orderId.trim());
+    final normalizedText = text?.trim();
+    if (type.requiresText &&
+        (normalizedText == null || normalizedText.isEmpty)) {
+      throw const OperationalMessageException(
+        'Escribe un mensaje antes de enviarlo.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+    if (type.requiresText && normalizedText!.length > 300) {
+      throw const OperationalMessageException(
+        'El mensaje no puede superar los 300 caracteres.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+    if (!type.requiresText &&
+        normalizedText != null &&
+        normalizedText.isNotEmpty) {
+      throw const OperationalMessageException(
+        'Los mensajes predefinidos no admiten texto adicional.',
+        failure: OperationalMessageFailure.validation,
+      );
+    }
+    if (delivery.status != DeliveryTaskStatus.assigned &&
+        delivery.status != DeliveryTaskStatus.pickedUp) {
+      throw const OperationalMessageException(
+        'El pedido ya no permite enviar mensajes.',
+        failure: OperationalMessageFailure.orderStateConflict,
+      );
+    }
+
+    final message = OperationalMessage(
+      id: 'fake-operational-message-${_messageSequence++}',
+      orderId: delivery.id,
+      senderId: 'fake-courier-user',
+      courierId: 'fake-courier',
+      type: type,
+      text: normalizedText ?? type.predefinedText!,
+      createdAt: DateTime.now().toUtc(),
+    );
+    sentOperationalMessages.add(message);
+    return message;
   }
 
   @override

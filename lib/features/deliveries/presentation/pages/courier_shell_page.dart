@@ -28,6 +28,7 @@ import '../widgets/courier_offer_overlay.dart';
 import '../widgets/delivery_order_items_card.dart';
 import '../widgets/delivery_status_chip.dart';
 import '../widgets/delivery_task_card.dart';
+import '../widgets/operational_message_composer_card.dart';
 
 class CourierShellPage extends ConsumerStatefulWidget {
   const CourierShellPage({super.key});
@@ -1688,6 +1689,11 @@ class _DeliveryDetailsSheet extends ConsumerWidget {
               _OrderSummaryCard(delivery: delivery),
               const SizedBox(height: AppSpacing.md),
               _DeliveryNotesCard(delivery: delivery),
+              if (delivery.status == DeliveryTaskStatus.assigned ||
+                  delivery.status == DeliveryTaskStatus.pickedUp) ...[
+                const SizedBox(height: AppSpacing.md),
+                OperationalMessageComposerCard(orderId: delivery.id),
+              ],
             ],
           ),
         ),

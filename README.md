@@ -50,3 +50,12 @@ estos ultimos.
 ```bash
 flutter test test/regression
 ```
+
+## Mensajería operativa al cliente
+
+En el detalle de una entrega `ASSIGNED` o `PICKED_UP`, el Driver dispone del
+selector de mensajes predefinidos y de la opción `Otro mensaje` (hasta 300
+caracteres). El envío solicita confirmación, muestra estado de carga/éxito y
+evita solicitudes duplicadas. La API usa `POST /orders/{orderId}/messages`;
+los errores de permisos, estado del pedido, validación y conectividad se
+traducen a mensajes seguros para la interfaz.

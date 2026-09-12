@@ -4,6 +4,7 @@ import '../entities/courier_location_sample.dart';
 import '../entities/delivery_task.dart';
 import '../entities/delivery_task_status.dart';
 import '../entities/delivery_update.dart';
+import '../entities/operational_message.dart';
 
 abstract class DeliveriesRepository {
   Future<CourierDashboardSnapshot> loadDashboard({String? courierId});
@@ -39,6 +40,12 @@ abstract class DeliveriesRepository {
     required CourierLocationSample location,
   });
 
+  Future<OperationalMessage> sendOperationalMessage({
+    required String orderId,
+    required OperationalMessageType type,
+    String? text,
+  });
+
   Future<void> setAvailability({required bool isOnline, String? courierId});
 }
 
@@ -67,4 +74,29 @@ class CourierOfferException extends DeliveriesException {
       'OFFER_ACCEPT_CONFLICT',
     }.contains(code);
   }
+}
+
+enum OperationalMessageFailure {
+  validation,
+  unauthorized,
+  forbidden,
+  notFound,
+  orderStateConflict,
+  rateLimited,
+  network,
+  server,
+  unknown,
+}
+
+class OperationalMessageException extends DeliveriesException {
+  const OperationalMessageException(
+    super.message, {
+    required this.failure,
+    this.statusCode,
+    this.code,
+  });
+
+  final OperationalMessageFailure failure;
+  final int? statusCode;
+  final String? code;
 }
