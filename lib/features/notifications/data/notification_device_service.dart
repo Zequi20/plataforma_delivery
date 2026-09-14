@@ -7,57 +7,126 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_env.dart';
 import '../../../core/network/dio_provider.dart';
+import 'firebase_bootstrap.dart';
 
-final notificationDeviceServiceProvider = Provider<NotificationDeviceService>((
-  ref,
-) {
-  final service = NotificationDeviceService(
-    dio: ref.read(dioProvider),
-    messaging: FirebaseMessaging.instance,
-  );
-  ref.onDispose(service.dispose);
-  return service;
-});
+abstract interface class NotificationDeviceRegistrar {
+  Future<void> registerForSession(String accessToken);
+  Future<void> unregisterForSession(String accessToken);
+  void clearLocalSession();
+}
+
+abstract interface class NotificationMessagingClient {
+  Future<AuthorizationStatus> requestPermission();
+  Future<String?> getToken();
+  Stream<String> get onTokenRefresh;
+}
+
+class FirebaseNotificationMessagingClient
+    implements NotificationMessagingClient {
+  FirebaseNotificationMessagingClient(this._messaging);
+
+  final FirebaseMessaging _messaging;
+
+  @override
+  Future<AuthorizationStatus> requestPermission() async {
+    final settings = await _messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    return settings.authorizationStatus;
+  }
+
+  @override
+  Future<String?> getToken() => _messaging.getToken();
+
+  @override
+  Stream<String> get onTokenRefresh => _messaging.onTokenRefresh;
+}
+
+String? notificationPlatformFor(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.android => 'android',
+  TargetPlatform.iOS => 'ios',
+  _ => null,
+};
+
+String? get currentNotificationPlatform =>
+    kIsWeb ? null : notificationPlatformFor(defaultTargetPlatform);
+
+final notificationDeviceServiceProvider = Provider<NotificationDeviceRegistrar>(
+  (ref) {
+    NotificationMessagingClient? messaging;
+    if (firebaseNotificationsAvailable) {
+      try {
+        messaging = FirebaseNotificationMessagingClient(
+          FirebaseMessaging.instance,
+        );
+      } catch (error) {
+        debugPrint('Firebase Messaging is unavailable: $error');
+      }
+    }
+    final service = NotificationDeviceService(
+      dio: ref.read(dioProvider),
+      messaging: messaging,
+      platform: currentNotificationPlatform,
+    );
+    ref.onDispose(service.dispose);
+    return service;
+  },
+);
 
 final foregroundNotificationProvider = StreamProvider<RemoteMessage>((ref) {
-  return FirebaseMessaging.onMessage;
+  if (!firebaseNotificationsAvailable) return const Stream.empty();
+  try {
+    return FirebaseMessaging.onMessage;
+  } catch (error) {
+    debugPrint('Unable to listen for foreground FCM messages: $error');
+    return const Stream.empty();
+  }
 });
 
-class NotificationDeviceService {
+class NotificationDeviceService implements NotificationDeviceRegistrar {
   NotificationDeviceService({
     required Dio dio,
-    required FirebaseMessaging messaging,
+    required NotificationMessagingClient? messaging,
+    required String? platform,
     this.baseUrl = AppEnv.notifyBaseUrl,
   }) : _dio = dio,
-       _messaging = messaging;
+       _messaging = messaging,
+       _platform = platform;
 
   final Dio _dio;
-  final FirebaseMessaging _messaging;
+  final NotificationMessagingClient? _messaging;
+  final String? _platform;
   final String baseUrl;
 
   StreamSubscription<String>? _tokenRefreshSubscription;
   String? _accessToken;
   String? _registeredToken;
 
+  @override
   Future<void> registerForSession(String accessToken) async {
     final normalizedAccessToken = accessToken.trim();
     if (normalizedAccessToken.isEmpty) return;
 
     _accessToken = normalizedAccessToken;
+    final messaging = _messaging;
+    final platform = _platform;
+    if (messaging == null || platform == null) {
+      debugPrint('FCM device registration is disabled on this platform.');
+      return;
+    }
     _listenForTokenRefresh();
 
     try {
-      final settings = await _messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-      if (settings.authorizationStatus == AuthorizationStatus.denied) {
-        debugPrint('FCM notification permission was denied.');
-        return;
+      final authorizationStatus = await messaging.requestPermission();
+      if (authorizationStatus == AuthorizationStatus.denied) {
+        debugPrint(
+          'FCM notification permission is not granted; synchronizing token anyway.',
+        );
       }
 
-      final token = await _messaging.getToken();
+      final token = await messaging.getToken();
       if (token == null || token.isEmpty) {
         debugPrint('FCM did not return a registration token.');
         return;
@@ -72,12 +141,13 @@ class NotificationDeviceService {
     }
   }
 
+  @override
   Future<void> unregisterForSession(String accessToken) async {
     final normalizedAccessToken = accessToken.trim();
     _accessToken = null;
 
     try {
-      final token = _registeredToken ?? await _messaging.getToken();
+      final token = _registeredToken ?? await _messaging?.getToken();
       if (token == null || token.isEmpty || normalizedAccessToken.isEmpty) {
         return;
       }
@@ -88,24 +158,28 @@ class NotificationDeviceService {
       }
     } catch (error) {
       debugPrint('Unable to unregister FCM device: $error');
+    } finally {
+      await _cancelTokenRefreshListener();
     }
   }
 
+  @override
   void clearLocalSession() {
     _accessToken = null;
     _registeredToken = null;
+    unawaited(_cancelTokenRefreshListener());
   }
 
   void dispose() {
-    unawaited(_tokenRefreshSubscription?.cancel());
-    _tokenRefreshSubscription = null;
+    unawaited(_cancelTokenRefreshListener());
     _accessToken = null;
   }
 
   void _listenForTokenRefresh() {
-    if (_tokenRefreshSubscription != null) return;
+    final messaging = _messaging;
+    if (_tokenRefreshSubscription != null || messaging == null) return;
 
-    _tokenRefreshSubscription = _messaging.onTokenRefresh.listen(
+    _tokenRefreshSubscription = messaging.onTokenRefresh.listen(
       (token) {
         final accessToken = _accessToken;
         if (accessToken == null || accessToken.isEmpty || token.isEmpty) {
@@ -127,7 +201,7 @@ class NotificationDeviceService {
       final previousToken = _registeredToken;
       await _dio.post<Object?>(
         '$baseUrl/devices/register',
-        data: <String, String>{'fcmToken': token, 'platform': 'android'},
+        data: <String, String>{'fcmToken': token, 'platform': _platform!},
         options: _authorizedOptions(accessToken),
       );
 
@@ -144,6 +218,12 @@ class NotificationDeviceService {
     } catch (error) {
       debugPrint('Unable to synchronize FCM token with notify-svc: $error');
     }
+  }
+
+  Future<void> _cancelTokenRefreshListener() async {
+    final subscription = _tokenRefreshSubscription;
+    _tokenRefreshSubscription = null;
+    await subscription?.cancel();
   }
 
   Future<void> _deleteToken({

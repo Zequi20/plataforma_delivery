@@ -145,13 +145,7 @@ class AuthViewModel extends Notifier<AuthState> {
         return;
       }
 
-      state = state.copyWith(
-        user: session.user,
-        accessToken: session.accessToken,
-        isInitializing: false,
-        isSubmitting: false,
-        clearError: true,
-      );
+      _applySession(session);
     } catch (error) {
       final resolvedError = _resolveLoginError(error);
       state = state.copyWith(isSubmitting: false, errorMessage: resolvedError);
