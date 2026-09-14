@@ -68,7 +68,7 @@ class Y4PidoRepartidorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Y4Pido Repartidor',
+      title: 'Pedidos Repartidor',
       theme: _buildTheme(_lightColorScheme),
       darkTheme: _buildTheme(_darkColorScheme),
       themeMode: ThemeMode.system,

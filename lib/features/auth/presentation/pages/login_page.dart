@@ -121,7 +121,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Y4Pido Repartidor',
+                                  'Pedidos Repartidor',
                                   style: Theme.of(
                                     context,
                                   ).textTheme.headlineSmall,
