@@ -14,54 +14,63 @@ import '../features/notifications/presentation/viewmodels/notification_center_vi
 class Y4PidoRepartidorApp extends StatelessWidget {
   const Y4PidoRepartidorApp({super.key});
 
-  static const Color _lightBackgroundColor = Color(0xFFFCFCFC);
-  static const Color _darkBackgroundColor = Color(0xFF0F0F10);
+  static const Color _lightBackgroundColor = AppColors.background;
+  static const Color _darkBackgroundColor = AppColors.darkBackground;
 
   static final ColorScheme _lightColorScheme =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xFFE53935),
+        seedColor: AppColors.primary,
         brightness: Brightness.light,
       ).copyWith(
-        primary: const Color(0xFFE53935),
-        onPrimary: const Color(0xFFFFFFFF),
-        primaryContainer: const Color(0xFFFFDAD6),
-        onPrimaryContainer: const Color(0xFF410002),
-        secondary: const Color(0xFF176B87),
-        onSecondary: const Color(0xFFFFFFFF),
-        secondaryContainer: const Color(0xFFD5F4FF),
-        onSecondaryContainer: const Color(0xFF052B38),
-        tertiary: const Color(0xFF2E7D32),
-        onTertiary: const Color(0xFFFFFFFF),
-        tertiaryContainer: const Color(0xFFDDF6DD),
-        onTertiaryContainer: const Color(0xFF0F2F12),
-        surface: const Color(0xFFFFFFFF),
-        onSurface: const Color(0xFF151515),
-        surfaceContainerHighest: const Color(0xFFF4F4F5),
-        onSurfaceVariant: const Color(0xFF5F5F63),
-        outline: const Color(0xFFD7D7DB),
-        outlineVariant: const Color(0xFFECECEF),
-        error: const Color(0xFFBA1A1A),
-        onError: const Color(0xFFFFFFFF),
-        errorContainer: const Color(0xFFFFDAD6),
-        onErrorContainer: const Color(0xFF410002),
-        surfaceTint: const Color(0xFFE53935),
+        primary: AppColors.primary,
+        onPrimary: AppColors.onPrimary,
+        primaryContainer: AppColors.primaryLight,
+        onPrimaryContainer: AppColors.onFranceBlueContainer,
+        secondary: AppColors.secondary,
+        onSecondary: AppColors.onPrimary,
+        secondaryContainer: AppColors.secondaryContainer,
+        onSecondaryContainer: AppColors.onSecondaryContainer,
+        tertiary: AppColors.tertiary,
+        onTertiary: AppColors.onPrimary,
+        tertiaryContainer: AppColors.tertiaryContainer,
+        onTertiaryContainer: AppColors.onTertiaryContainer,
+        surface: AppColors.surface,
+        onSurface: AppColors.textPrimary,
+        surfaceContainerHighest: AppColors.surfaceSecondary,
+        onSurfaceVariant: AppColors.textSecondary,
+        outline: AppColors.border,
+        outlineVariant: AppColors.border,
+        error: AppColors.error,
+        onError: AppColors.onPrimary,
+        errorContainer: AppColors.errorContainer,
+        onErrorContainer: AppColors.onErrorContainer,
+        surfaceTint: AppColors.primary,
       );
 
   static final ColorScheme _darkColorScheme =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xFFFF6B5F),
+        seedColor: AppColors.primary,
         brightness: Brightness.dark,
       ).copyWith(
-        primary: const Color(0xFFFF6B5F),
-        secondary: const Color(0xFF7ADBF7),
-        tertiary: const Color(0xFF86D98C),
-        surface: const Color(0xFF151517),
-        onSurface: const Color(0xFFF2F2F3),
-        surfaceContainerHighest: const Color(0xFF242428),
-        onSurfaceVariant: const Color(0xFFC6C6CC),
-        outline: const Color(0xFF44444A),
-        outlineVariant: const Color(0xFF2D2D31),
-        surfaceTint: const Color(0xFFFF6B5F),
+        primary: AppColors.franceBlueDark,
+        onPrimary: AppColors.darkOnPrimary,
+        primaryContainer: AppColors.franceBlueContainerDark,
+        onPrimaryContainer: AppColors.onFranceBlueContainerDark,
+        secondary: AppColors.darkSecondary,
+        onSecondary: AppColors.darkOnSecondary,
+        secondaryContainer: AppColors.darkSecondaryContainer,
+        onSecondaryContainer: AppColors.darkOnSecondaryContainer,
+        tertiary: AppColors.darkTertiary,
+        onTertiary: AppColors.darkOnTertiary,
+        tertiaryContainer: AppColors.darkTertiaryContainer,
+        onTertiaryContainer: AppColors.darkOnTertiaryContainer,
+        surface: AppColors.darkSurface,
+        onSurface: AppColors.darkTextPrimary,
+        surfaceContainerHighest: AppColors.darkSurfaceSecondary,
+        onSurfaceVariant: AppColors.darkTextSecondary,
+        outline: AppColors.darkBorder,
+        outlineVariant: AppColors.darkBorder,
+        surfaceTint: AppColors.franceBlueDark,
       );
 
   @override
