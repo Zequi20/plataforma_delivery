@@ -13,6 +13,8 @@ import '../../../../core/widgets/app_bottom_action_bar.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../../../core/widgets/app_shimmer_placeholder.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/promo_widgets.dart';
+import '../../../../core/ui/promo_models.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../notifications/domain/entities/app_notification.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
@@ -624,6 +626,20 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
             onClear: _clearSearch,
             selectedFilter: _selectedFilter,
             onSelected: _selectFilter,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, AppSpacing.md, 20, 0),
+            child: AnnouncementBanner(
+              promo: const PromoData(
+                id: 'courier_operational_announcements',
+                title: 'Novedades para repartidores',
+                description:
+                    'Aquí aparecerán campañas, bonos y comunicados operativos.',
+                type: PromoType.announcement,
+              ),
+            ),
           ),
         ),
         SliverPadding(
@@ -2705,9 +2721,9 @@ DeliveryTask? _findDelivery(CourierDashboardSnapshot? snapshot, String id) {
 }
 
 int _timelineProgressIndex(DeliveryTaskStatus status) {
-  return orderStatusVisualTimeline(fulfillmentType: 'DELIVERY').indexOf(
-    status.apiValue,
-  );
+  return orderStatusVisualTimeline(
+    fulfillmentType: 'DELIVERY',
+  ).indexOf(status.apiValue);
 }
 
 int _timelineCurrentIndex(DeliveryTaskStatus status) {
