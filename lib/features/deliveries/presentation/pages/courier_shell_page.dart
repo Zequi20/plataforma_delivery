@@ -49,9 +49,9 @@ enum _CourierSection {
     selectedIcon: Icons.notifications,
   ),
   earnings(
-    label: 'Ganancias',
-    icon: Icons.payments_outlined,
-    selectedIcon: Icons.payments,
+    label: 'Historial',
+    icon: Icons.history_outlined,
+    selectedIcon: Icons.history_rounded,
   ),
   profile(
     label: 'Perfil',
@@ -175,6 +175,18 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
               ),
           ],
         ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _selectSection,
+        destinations: [
+          for (final section in _CourierSection.values)
+            NavigationDestination(
+              icon: Icon(section.icon),
+              selectedIcon: Icon(section.selectedIcon),
+              label: section.label,
+            ),
+        ],
       ),
     );
   }
@@ -1495,17 +1507,10 @@ class _ProfileTab extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   location == null
-                      ? 'Sin captura reciente.'
-                      : '${location.latitude.toStringAsFixed(5)}, ${location.longitude.toStringAsFixed(5)}',
+                      ? 'Sin actualización reciente.'
+                      : 'Ubicación actualizada para tus entregas.',
                   style: theme.textTheme.bodyMedium,
                 ),
-                if (location?.accuracyMeters != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Precisión: ${location!.accuracyMeters!.toStringAsFixed(0)} m',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
