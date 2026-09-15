@@ -612,6 +612,8 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
     final user = ref.watch(authViewModelProvider.select((value) => value.user));
     final deliveries = _filterDeliveries(_allDeliveries(snapshot));
     final hasQuery = _searchQuery.trim().isNotEmpty;
+    final canShowAnnouncement =
+        widget.state.currentOffer == null && snapshot.activeDelivery == null;
 
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -628,20 +630,25 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
             onSelected: _selectFilter,
           ),
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, AppSpacing.md, 20, 0),
-            child: AnnouncementBanner(
-              promo: const PromoData(
-                id: 'courier_operational_announcements',
-                title: 'Novedades para repartidores',
-                description:
-                    'Aquí aparecerán campañas, bonos y comunicados operativos.',
-                type: PromoType.announcement,
+        if (canShowAnnouncement)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: AppInsets.listPage.copyWith(
+                top: AppSpacing.md,
+                bottom: 0,
+              ),
+              child: AnnouncementBanner(
+                key: const ValueKey('courier_home_announcement'),
+                promo: const PromoData(
+                  id: 'courier_operational_announcements',
+                  title: 'Novedades para repartidores',
+                  description:
+                      'Consulta campañas, bonos y comunicados antes de iniciar tu próxima entrega.',
+                  type: PromoType.announcement,
+                ),
               ),
             ),
           ),
-        ),
         SliverPadding(
           padding: AppInsets.listPage.copyWith(top: AppSpacing.lg, bottom: 0),
           sliver: SliverToBoxAdapter(

@@ -19,7 +19,7 @@ class PromoBanner extends StatelessWidget {
   final bool compact;
   @override
   Widget build(BuildContext context) {
-    if (!promo.enabled) return const SizedBox.shrink();
+    if (!promo.hasContent) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final fg = variant == PromoBannerVariant.primary
         ? scheme.onPrimary
@@ -50,7 +50,9 @@ class PromoBanner extends StatelessWidget {
                   children: [
                     if (promo.title?.trim().isNotEmpty ?? false)
                       Text(
-                        promo.title!,
+                        promo.title!.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(
                           context,
                         ).textTheme.titleSmall?.copyWith(color: fg),
@@ -58,7 +60,7 @@ class PromoBanner extends StatelessWidget {
                     if (promo.description?.trim().isNotEmpty ?? false) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        promo.description!,
+                        promo.description!.trim(),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -98,6 +100,7 @@ class PromoHeroCard extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
+    if (!promo.hasContent) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return Material(
@@ -120,17 +123,21 @@ class PromoHeroCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (promo.title != null)
+                    if (promo.title?.trim().isNotEmpty ?? false)
                       Text(
-                        promo.title!,
+                        promo.title!.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: text.titleLarge?.copyWith(
                           color: scheme.onPrimary,
                         ),
                       ),
-                    if (promo.description != null) ...[
+                    if (promo.description?.trim().isNotEmpty ?? false) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        promo.description!,
+                        promo.description!.trim(),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
                         style: text.bodyMedium?.copyWith(
                           color: scheme.onPrimary.withValues(alpha: .86),
                         ),

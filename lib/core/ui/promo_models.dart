@@ -27,4 +27,17 @@ class PromoData {
   final PromoType type;
   final PromoAction action;
   final bool enabled;
+
+  /// Whether this promotion has something meaningful to show.
+  ///
+  /// Keeping this decision in the model lets every placement collapse to a
+  /// zero-size widget when a remote campaign is disabled or incomplete,
+  /// instead of leaving a blank card and a reserved gap in the layout.
+  bool get hasContent {
+    if (!enabled) return false;
+    return (title?.trim().isNotEmpty ?? false) ||
+        (description?.trim().isNotEmpty ?? false) ||
+        (imageUrl?.trim().isNotEmpty ?? false) ||
+        action.type != PromoActionType.none;
+  }
 }
