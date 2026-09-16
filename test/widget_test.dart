@@ -51,7 +51,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Y4Pido Repartidor'), findsOneWidget);
+    expect(find.text('El Ponce'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('login_email')),

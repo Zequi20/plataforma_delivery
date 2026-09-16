@@ -77,7 +77,7 @@ class Y4PidoRepartidorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Pedidos Repartidor',
+      title: 'El Ponce',
       theme: _buildTheme(_lightColorScheme),
       darkTheme: _buildTheme(_darkColorScheme),
       themeMode: ThemeMode.system,
@@ -118,7 +118,9 @@ class Y4PidoRepartidorApp extends StatelessWidget {
         color: colorScheme.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
-        surfaceTintColor: colorScheme.surfaceTint,
+        surfaceTintColor: colorScheme.brightness == Brightness.dark
+            ? colorScheme.surfaceTint
+            : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.medium),
           side: BorderSide(color: colorScheme.outlineVariant),
@@ -126,7 +128,9 @@ class Y4PidoRepartidorApp extends StatelessWidget {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colorScheme.surfaceContainerHighest,
+        fillColor: colorScheme.brightness == Brightness.dark
+            ? colorScheme.surfaceContainerHighest
+            : colorScheme.surface,
         labelStyle: textTheme.bodyMedium?.copyWith(
           color: colorScheme.onSurfaceVariant,
         ),

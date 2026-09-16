@@ -3,25 +3,25 @@ import 'package:flutter/material.dart';
 abstract final class AppColors {
   // Shared ecosystem palette. Keep semantic names here so feature widgets do
   // not need to know the concrete colour values used by the brand.
-  static const Color primary = Color(0xFF1769E0);
-  static const Color primaryDark = Color(0xFF0B3B91);
-  static const Color primaryLight = Color(0xFFE8F1FF);
-  static const Color background = Color(0xFFF4F8FF);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceSecondary = Color(0xFFF1F5FB);
-  static const Color textPrimary = Color(0xFF0D1B2A);
-  static const Color textSecondary = Color(0xFF5E6B7A);
-  static const Color border = Color(0xFFD9E2F0);
-  static const Color success = Color(0xFF1B8A5A);
+  static const Color primary = Color(0xFF2452B8);
+  static const Color primaryDark = Color(0xFF192F8F);
+  static const Color primaryLight = Color(0xFFE2EEFF);
+  static const Color background = Color(0xFFDCEEFF);
+  static const Color surface = Color(0xFFF9FCFF);
+  static const Color surfaceSecondary = Color(0xFFE8F3FD);
+  static const Color textPrimary = Color(0xFF171827);
+  static const Color textSecondary = Color(0xFF778096);
+  static const Color border = Color(0xFFBCD2EE);
+  static const Color success = Color(0xFF0AB879);
   static const Color warning = Color(0xFFC77A00);
   static const Color error = Color(0xFFC62828);
   static const Color onPrimary = Color(0xFFFFFFFF);
-  static const Color secondary = Color(0xFF316A97);
-  static const Color secondaryContainer = Color(0xFFCFE5FF);
-  static const Color onSecondaryContainer = Color(0xFF001D32);
-  static const Color tertiary = Color(0xFF006B5B);
-  static const Color tertiaryContainer = Color(0xFF77F8DC);
-  static const Color onTertiaryContainer = Color(0xFF00201A);
+  static const Color secondary = Color(0xFF0DB27A);
+  static const Color secondaryContainer = Color(0xFFD9F7EE);
+  static const Color onSecondaryContainer = Color(0xFF08734F);
+  static const Color tertiary = Color(0xFF0AAE70);
+  static const Color tertiaryContainer = Color(0xFFC8F4E4);
+  static const Color onTertiaryContainer = Color(0xFF087A50);
   static const Color errorContainer = Color(0xFFFFDAD6);
   static const Color onErrorContainer = Color(0xFF410002);
 
