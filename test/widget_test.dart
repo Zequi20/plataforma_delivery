@@ -51,7 +51,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('El Ponce'), findsOneWidget);
+    expect(find.text('Múltiple El Ponce'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('login_email')),
@@ -64,7 +64,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('login_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Portal del repartidor'), findsOneWidget);
+    expect(find.text('El Ponce driver'), findsOneWidget);
     expect(find.textContaining('Hola, Courier'), findsOneWidget);
     expect(find.textContaining('Pizza Norte'), findsOneWidget);
     final container = ProviderScope.containerOf(

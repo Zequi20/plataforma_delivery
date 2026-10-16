@@ -1,11 +1,11 @@
 {
-    "name": "Pedidos Repartidor",
-    "short_name": "Pedidos Repartidor",
+    "name": "El Ponce driver",
+    "short_name": "El Ponce driver",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FCFCFC",
     "theme_color": "#E53935",
-    "description": "Portal mobile del repartidor de Pedidos.",
+    "description": "App móvil de repartidor de Múltiple El Ponce.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -9,6 +9,7 @@ import '../../../../core/network/problem_details.dart';
 import '../../domain/entities/app_role.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/profile_update.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../storage/auth_session_storage.dart';
 
@@ -331,6 +332,65 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AppUser> updateProfile(ProfileUpdate update) async {
+    final previousSession = _currentSession;
+    if (previousSession == null || _accessToken == null) {
+      throw const AuthSessionExpiredException();
+    }
+    final sessionVersion = _sessionVersion;
+
+    final response = await _dio.patch<Object?>(
+      '$baseUrl/auth/me',
+      data: update.toJson(),
+      options: Options(
+        headers: const <String, String>{
+          'Accept': apiAcceptHeader,
+          'Content-Type': apiJsonMediaType,
+        },
+      ),
+    );
+    final data = _asMap(response.data);
+    if (data == null) {
+      throw const AuthInvalidResponseException();
+    }
+
+    // The request may have gone through a token refresh, so read the tokens
+    // again instead of reusing the ones captured before the call.
+    final accessToken = _accessToken;
+    if (accessToken == null || _sessionVersion != sessionVersion) {
+      throw const AuthSessionExpiredException();
+    }
+
+    final rebuilt = _buildSession(
+      data: data,
+      accessToken: accessToken,
+      refreshToken: _refreshToken,
+      requestedRole: AppRole.courier,
+      fallbackEmail: previousSession.user.email,
+      enforceRequestedRole: true,
+    );
+    final previousUser = previousSession.user;
+    final session = AuthSession(
+      // `PATCH /auth/me` does not expand merchant or courier data.
+      user: rebuilt.user.copyWith(
+        customerId: rebuilt.user.customerId ?? previousUser.customerId,
+        merchantId: rebuilt.user.merchantId ?? previousUser.merchantId,
+        courierId: rebuilt.user.courierId ?? previousUser.courierId,
+      ),
+      accessToken: rebuilt.accessToken,
+      refreshToken: rebuilt.refreshToken,
+    );
+    final committed = await _commitSession(
+      session,
+      expectedVersion: sessionVersion,
+    );
+    if (!committed) {
+      throw const AuthSessionExpiredException();
+    }
+    return session.user;
+  }
+
+  @override
   Future<void> logout() async {
     final refreshToken = _refreshToken;
     await _invalidateSession();
@@ -498,6 +558,9 @@ class ApiAuthRepository implements AuthRepository {
       user: AppUser(
         email: email.trim(),
         role: activeRole,
+        id: _readString(userData, const <String>['id', 'userId']),
+        nickname: _readString(userData, const <String>['nickname']),
+        phone: _readString(userData, const <String>['phone']),
         availableRoles: availableRoles,
         permissions: _resolvePermissions(
           data: data,

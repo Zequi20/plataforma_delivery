@@ -13,9 +13,11 @@ import '../../../../core/widgets/app_bottom_action_bar.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../../../core/widgets/app_shimmer_placeholder.dart';
 import '../../../../core/widgets/app_toast.dart';
-import '../../../../core/widgets/promo_widgets.dart';
-import '../../../../core/ui/promo_models.dart';
+import '../../../auth/domain/entities/app_user.dart';
+import '../../../auth/presentation/pages/account_deletion_page.dart';
+import '../../../auth/presentation/pages/profile_form_page.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../auth/presentation/widgets/account_links.dart';
 import '../../../notifications/domain/entities/app_notification.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
@@ -45,18 +47,13 @@ enum _CourierSection {
     icon: Icons.space_dashboard_outlined,
     selectedIcon: Icons.space_dashboard,
   ),
-  notifications(
-    label: 'Notificaciones',
-    icon: Icons.notifications_outlined,
-    selectedIcon: Icons.notifications,
-  ),
   earnings(
     label: 'Historial',
     icon: Icons.history_outlined,
     selectedIcon: Icons.history_rounded,
   ),
-  profile(
-    label: 'Perfil',
+  account(
+    label: 'Cuenta',
     icon: Icons.person_outline,
     selectedIcon: Icons.person,
   );
@@ -107,19 +104,11 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Portal del repartidor'),
+        title: const Text('El Ponce driver'),
         actions: [
-          _NotificationsPreviewButton(
-            onViewAll: () =>
-                _selectSection(_CourierSection.notifications.index),
-          ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: () {
-              ref.read(authViewModelProvider.notifier).logout();
-            },
-            icon: const Icon(Icons.logout_outlined),
-          ),
+          // Notifications live in the bell; "Cerrar sesión" moved to Cuenta,
+          // where it asks for confirmation.
+          _NotificationsPreviewButton(onViewAll: _openAllNotifications),
           const SizedBox(width: 8),
         ],
       ),
@@ -135,27 +124,25 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: _selectedIndex == _CourierSection.notifications.index
-                  ? const _NotificationsTab()
-                  : dashboard.when(
-                      loading: () => const _LoadingPage(),
-                      error: (error, stackTrace) => _ErrorPage(
-                        message: error.toString(),
-                        onRetry: () {
-                          ref
-                              .read(courierDashboardViewModelProvider.notifier)
-                              .refresh();
-                        },
-                      ),
-                      data: (state) => RefreshIndicator(
-                        onRefresh: () {
-                          return ref
-                              .read(courierDashboardViewModelProvider.notifier)
-                              .refresh();
-                        },
-                        child: _pageFor(state),
-                      ),
-                    ),
+              child: dashboard.when(
+                loading: () => const _LoadingPage(),
+                error: (error, stackTrace) => _ErrorPage(
+                  message: error.toString(),
+                  onRetry: () {
+                    ref
+                        .read(courierDashboardViewModelProvider.notifier)
+                        .refresh();
+                  },
+                ),
+                data: (state) => RefreshIndicator(
+                  onRefresh: () {
+                    return ref
+                        .read(courierDashboardViewModelProvider.notifier)
+                        .refresh();
+                  },
+                  child: _pageFor(state),
+                ),
+              ),
             ),
             if (dashboardState?.currentOffer != null)
               Positioned.fill(
@@ -194,25 +181,26 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
   }
 
   Widget _pageFor(CourierDashboardState state) {
-    switch (_selectedIndex) {
-      case 0:
+    switch (_CourierSection.values[_selectedIndex]) {
+      case _CourierSection.deliveries:
         return _HomeTab(state: state, onOpenDetails: _showDeliveryDetails);
-      case 1:
-        return const _NotificationsTab();
-      case 2:
+      case _CourierSection.earnings:
         return _EarningsTab(state: state, onOpenDetails: _showDeliveryDetails);
-      case 3:
-        return _ProfileTab(state: state);
+      case _CourierSection.account:
+        return _AccountTab(state: state);
     }
-    return _HomeTab(state: state, onOpenDetails: _showDeliveryDetails);
   }
 
   void _selectSection(int index) {
-    if (index == _CourierSection.notifications.index) {
-      ref.read(notificationCenterProvider.notifier).markAllAsRead();
-    }
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
+  }
+
+  void _openAllNotifications() {
+    ref.read(notificationCenterProvider.notifier).markAllAsRead();
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const _NotificationsPage()));
   }
 
   void _showDeliveryDetails(DeliveryTask delivery) {
@@ -515,7 +503,7 @@ class _CourierDrawerHeader extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Portal del repartidor',
+            'El Ponce driver',
             style: theme.textTheme.titleMedium,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -612,9 +600,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
     final user = ref.watch(authViewModelProvider.select((value) => value.user));
     final deliveries = _filterDeliveries(_allDeliveries(snapshot));
     final hasQuery = _searchQuery.trim().isNotEmpty;
-    final canShowAnnouncement =
-        widget.state.currentOffer == null && snapshot.activeDelivery == null;
-
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
@@ -622,7 +607,7 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
           pinned: true,
           delegate: _DeliveryWorkbenchHeaderDelegate(
             snapshot: snapshot,
-            email: user?.email,
+            firstName: user?.firstName,
             controller: _searchController,
             hasQuery: hasQuery,
             onClear: _clearSearch,
@@ -630,25 +615,6 @@ class _HomeTabState extends ConsumerState<_HomeTab> {
             onSelected: _selectFilter,
           ),
         ),
-        if (canShowAnnouncement)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: AppInsets.listPage.copyWith(
-                top: AppSpacing.md,
-                bottom: 0,
-              ),
-              child: AnnouncementBanner(
-                key: const ValueKey('courier_home_announcement'),
-                promo: const PromoData(
-                  id: 'courier_operational_announcements',
-                  title: 'Novedades para repartidores',
-                  description:
-                      'Consulta campañas, bonos y comunicados antes de iniciar tu próxima entrega.',
-                  type: PromoType.announcement,
-                ),
-              ),
-            ),
-          ),
         SliverPadding(
           padding: AppInsets.listPage.copyWith(top: AppSpacing.lg, bottom: 0),
           sliver: SliverToBoxAdapter(
@@ -730,7 +696,7 @@ class _DeliveryWorkbenchHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.onClear,
     required this.selectedFilter,
     required this.onSelected,
-    this.email,
+    this.firstName,
   });
 
   static const double _collapsedExtent = 164;
@@ -739,7 +705,7 @@ class _DeliveryWorkbenchHeaderDelegate extends SliverPersistentHeaderDelegate {
   static const double _expandedSummaryHeight = 112;
 
   final CourierDashboardSnapshot snapshot;
-  final String? email;
+  final String? firstName;
   final TextEditingController controller;
   final bool hasQuery;
   final VoidCallback onClear;
@@ -783,7 +749,7 @@ class _DeliveryWorkbenchHeaderDelegate extends SliverPersistentHeaderDelegate {
                 height: summaryHeight,
                 child: _CourierOverviewSummary(
                   snapshot: snapshot,
-                  email: email,
+                  firstName: firstName,
                   collapseProgress: collapseProgress,
                 ),
               ),
@@ -814,7 +780,7 @@ class _DeliveryWorkbenchHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(_DeliveryWorkbenchHeaderDelegate oldDelegate) {
     return oldDelegate.snapshot != snapshot ||
-        oldDelegate.email != email ||
+        oldDelegate.firstName != firstName ||
         oldDelegate.controller != controller ||
         oldDelegate.hasQuery != hasQuery ||
         oldDelegate.selectedFilter != selectedFilter;
@@ -825,11 +791,11 @@ class _CourierOverviewSummary extends StatelessWidget {
   const _CourierOverviewSummary({
     required this.snapshot,
     required this.collapseProgress,
-    this.email,
+    this.firstName,
   });
 
   final CourierDashboardSnapshot snapshot;
-  final String? email;
+  final String? firstName;
   final double collapseProgress;
 
   @override
@@ -842,7 +808,7 @@ class _CourierOverviewSummary extends StatelessWidget {
 
         return _ExpandedCourierSummary(
           snapshot: snapshot,
-          email: email,
+          firstName: firstName,
           collapseProgress: collapseProgress,
         );
       },
@@ -854,11 +820,11 @@ class _ExpandedCourierSummary extends StatelessWidget {
   const _ExpandedCourierSummary({
     required this.snapshot,
     required this.collapseProgress,
-    this.email,
+    this.firstName,
   });
 
   final CourierDashboardSnapshot snapshot;
-  final String? email;
+  final String? firstName;
   final double collapseProgress;
 
   @override
@@ -887,7 +853,8 @@ class _ExpandedCourierSummary extends StatelessWidget {
                   child: Opacity(
                     opacity: greetingOpacity,
                     child: Text(
-                      'Hola, ${_nameFromEmail(email)}',
+                      // Profile name, or a neutral greeting without one.
+                      firstName == null ? '¡Hola!' : '¡Hola, $firstName!',
                       style: theme.textTheme.titleMedium,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1276,8 +1243,9 @@ class _DeliveryListHeader extends StatelessWidget {
   }
 }
 
-class _NotificationsTab extends ConsumerWidget {
-  const _NotificationsTab();
+/// Full list opened from "Ver todas" in the bell preview.
+class _NotificationsPage extends ConsumerWidget {
+  const _NotificationsPage();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1285,55 +1253,58 @@ class _NotificationsTab extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return ListView(
-      key: const ValueKey('notifications_list'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: AppInsets.listPage,
-      children: [
-        Text('Notificaciones', style: theme.textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Aquí recibirás novedades sobre tus entregas asignadas.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        Row(
+    return Scaffold(
+      appBar: AppBar(title: const Text('Notificaciones')),
+      body: SafeArea(
+        child: ListView(
+          key: const ValueKey('notifications_list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: AppInsets.listPage,
           children: [
-            Expanded(
-              child: Text(
-                'Todas las notificaciones',
-                style: theme.textTheme.titleMedium,
+            Text(
+              'Aquí recibirás novedades sobre tus entregas asignadas.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
-            AppPill(
-              padding: AppInsets.pillCompact,
-              child: Text(
-                '${notifications.length}',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+            const SizedBox(height: AppSpacing.xl),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Todas las notificaciones',
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (notifications.isEmpty)
-          const _InlineEmptyState(
-            icon: Icons.notifications_none_outlined,
-            title: 'Sin notificaciones',
-            subtitle: 'Los avisos de nuevas asignaciones aparecerán aquí.',
-          )
-        else
-          for (final notification in notifications) ...[
-            _NotificationCard(
-              key: ValueKey('notification_item_${notification.id}'),
-              notification: notification,
+                AppPill(
+                  padding: AppInsets.pillCompact,
+                  child: Text(
+                    '${notifications.length}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.md),
+            if (notifications.isEmpty)
+              const _InlineEmptyState(
+                icon: Icons.notifications_none_outlined,
+                title: 'Sin notificaciones',
+                subtitle: 'Los avisos de nuevas asignaciones aparecerán aquí.',
+              )
+            else
+              for (final notification in notifications) ...[
+                _NotificationCard(
+                  key: ValueKey('notification_item_${notification.id}'),
+                  notification: notification,
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
           ],
-      ],
+        ),
+      ),
     );
   }
 }
@@ -1453,8 +1424,8 @@ class _EarningsTab extends StatelessWidget {
   }
 }
 
-class _ProfileTab extends ConsumerWidget {
-  const _ProfileTab({required this.state});
+class _AccountTab extends ConsumerWidget {
+  const _AccountTab({required this.state});
 
   final CourierDashboardState state;
 
@@ -1466,6 +1437,7 @@ class _ProfileTab extends ConsumerWidget {
     final location = state.lastLocation;
 
     return ListView(
+      key: const ValueKey('account_page'),
       physics: const AlwaysScrollableScrollPhysics(),
       padding: AppInsets.listPage,
       children: [
@@ -1475,34 +1447,7 @@ class _ProfileTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: theme.colorScheme.primaryContainer,
-                      foregroundColor: theme.colorScheme.primary,
-                      child: const Icon(Icons.person_outline),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Perfil repartidor',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            user?.email ?? 'repartidor@pedidos.local',
-                            style: theme.textTheme.bodySmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                if (user != null) _AccountHeader(user: user),
                 const SizedBox(height: 16),
                 _InfoRow(
                   label: 'Zona',
@@ -1519,6 +1464,15 @@ class _ProfileTab extends ConsumerWidget {
             ),
           ),
         ),
+        if (user != null) ...[
+          const SizedBox(height: 12),
+          _AccountProfileCard(
+            user: user,
+            onEdit: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ProfileFormPage()),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         Card(
           child: Padding(
@@ -1556,13 +1510,157 @@ class _ProfileTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton.tonalIcon(
-          onPressed: () => ref.read(authViewModelProvider.notifier).logout(),
-          icon: const Icon(Icons.logout_outlined),
-          label: const Text('Cerrar sesión'),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (isPrivacyPolicyConfigured) ...[
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Política de privacidad'),
+                  trailing: const Icon(Icons.open_in_new_rounded),
+                  onTap: () => openPrivacyPolicy(context),
+                ),
+                const Divider(height: 1),
+              ],
+              ListTile(
+                key: const ValueKey('account_logout_tile'),
+                leading: const Icon(Icons.logout_outlined),
+                title: const Text('Cerrar sesión'),
+                onTap: () => _confirmLogout(context, ref),
+              ),
+            ],
+          ),
+        ),
+        if (isAccountDeletionConfigured) ...[
+          const SizedBox(height: AppSpacing.xl),
+          TextButton.icon(
+            key: const ValueKey('account_delete_button'),
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AccountDeletionPage(),
+              ),
+            ),
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Eliminar mi cuenta'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Cerrar sesión?'),
+        content: const Text(
+          'Dejarás de recibir ofertas de entrega hasta que vuelvas a iniciar '
+          'sesión.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            key: const ValueKey('confirm_logout_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Cerrar sesión'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(authViewModelProvider.notifier).logout();
+  }
+}
+
+class _AccountHeader extends StatelessWidget {
+  const _AccountHeader({required this.user});
+
+  final AppUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final name = user.nickname?.trim();
+    final hasName = name != null && name.isNotEmpty;
+    final initial = (hasName ? name : user.email).characters.first
+        .toUpperCase();
+
+    return Row(
+      children: [
+        CircleAvatar(
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.primary,
+          child: Text(initial, style: theme.textTheme.titleMedium),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                hasName ? name : 'Perfil repartidor',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                user.email,
+                style: theme.textTheme.bodySmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
       ],
     );
+  }
+}
+
+class _AccountProfileCard extends StatelessWidget {
+  const _AccountProfileCard({required this.user, required this.onEdit});
+
+  final AppUser user;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            key: const ValueKey('account_name_tile'),
+            leading: const Icon(Icons.person_outline_rounded),
+            title: const Text('Nombre'),
+            subtitle: Text(_valueOrPlaceholder(user.nickname)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onEdit,
+          ),
+          const Divider(height: 1),
+          ListTile(
+            key: const ValueKey('account_phone_tile'),
+            leading: const Icon(Icons.phone_outlined),
+            title: const Text('Teléfono'),
+            subtitle: Text(_valueOrPlaceholder(user.phone)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onEdit,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _valueOrPlaceholder(String? value) {
+    final text = value?.trim();
+    return text == null || text.isEmpty ? 'Agregar' : text;
   }
 }
 
@@ -2769,17 +2867,6 @@ bool _areValidCoordinates(double? latitude, double? longitude) {
 String _locationErrorMessage(Object error) {
   if (error is DeviceLocationException) return error.message;
   return 'No pudimos obtener tu ubicación actual.';
-}
-
-String _nameFromEmail(String? email) {
-  final value = email?.trim();
-  if (value == null || value.isEmpty) return 'repartidor';
-  final prefix = value.split('@').first;
-  final normalized = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9]'), ' ').trim();
-  if (normalized.isEmpty) return 'repartidor';
-  final first = normalized.split(' ').first;
-  if (first.isEmpty) return 'repartidor';
-  return first[0].toUpperCase() + first.substring(1).toLowerCase();
 }
 
 class _InfoRow extends StatelessWidget {

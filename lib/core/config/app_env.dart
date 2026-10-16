@@ -26,6 +26,18 @@ class AppEnv {
     defaultValue: '/ws',
   );
 
+  /// Public URL of the privacy policy, linked from Cuenta. Hidden while empty.
+  static const String privacyPolicyUrl = String.fromEnvironment(
+    'PRIVACY_POLICY_URL',
+  );
+
+  /// Web page where a courier asks for the account to be deleted. Courier
+  /// accounts are removed by an administrator (`DELETE /auth/me` answers 409),
+  /// so the app links here instead. Hidden while empty.
+  static const String accountDeletionUrl = String.fromEnvironment(
+    'ACCOUNT_DELETION_URL',
+  );
+
   static String get ordersSocketBaseUrl {
     final uri = Uri.tryParse(ordersBaseUrl);
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {

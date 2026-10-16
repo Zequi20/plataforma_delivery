@@ -1,5 +1,7 @@
 import '../entities/app_role.dart';
+import '../entities/app_user.dart';
 import '../entities/auth_session.dart';
+import '../entities/profile_update.dart';
 
 abstract class AuthRepository {
   String? get accessToken;
@@ -15,6 +17,9 @@ abstract class AuthRepository {
   Future<AuthSession?> restoreSession();
 
   Future<AuthSession?> refreshSession();
+
+  /// Saves name and phone with `PATCH /auth/me`.
+  Future<AppUser> updateProfile(ProfileUpdate update);
 
   Future<void> logout();
 }

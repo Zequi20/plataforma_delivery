@@ -1,6 +1,7 @@
 import '../../domain/entities/app_role.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/profile_update.dart';
 import '../../domain/repositories/auth_repository.dart';
 
 class FakeAuthRepository implements AuthRepository {
@@ -33,10 +34,24 @@ class FakeAuthRepository implements AuthRepository {
       user: AppUser(
         email: normalizedEmail,
         role: requestedRole,
+        nickname: 'Courier Demo',
         availableRoles: <AppRole>[requestedRole],
         courierId: requestedRole == AppRole.courier ? 'courier_demo' : null,
       ),
       accessToken: 'fake-access-token',
+    );
+  }
+
+  @override
+  Future<AppUser> updateProfile(ProfileUpdate update) async {
+    await Future<void>.delayed(artificialDelay);
+    return AppUser(
+      email: 'courier@example.com',
+      role: AppRole.courier,
+      nickname: update.nickname,
+      phone: update.phone,
+      availableRoles: const <AppRole>[AppRole.courier],
+      courierId: 'courier_demo',
     );
   }
 

@@ -1,5 +1,5 @@
 name: y4pido_repartidor
-description: "Plantilla Flutter para el portal mobile del repartidor de Y4Pido."
+description: "App móvil de repartidor de Múltiple El Ponce."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

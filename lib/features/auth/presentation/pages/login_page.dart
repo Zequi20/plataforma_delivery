@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/widgets/generic_error_dialog.dart';
 import '../../domain/entities/app_role.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../widgets/auth_message_banner.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -16,17 +16,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  bool _isShowingErrorDialog = false;
-
-  @override
-  void initState() {
-    super.initState();
-    ref.listenManual<AuthState>(
-      authViewModelProvider,
-      _onAuthStateChanged,
-      fireImmediately: true,
-    );
-  }
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -42,10 +32,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return null;
   }
 
+  // Password rules belong to account creation, which the operation handles.
+  // Existing accounts may have shorter passwords, so login only asks for a
+  // non-empty value.
   String? _validatePassword(String? value) {
-    final v = value ?? '';
-    if (v.isEmpty) return 'Ingresa tu contraseña.';
-    if (v.length < 8) return 'Mínimo 8 caracteres.';
+    if ((value ?? '').isEmpty) return 'Ingresa tu contraseña.';
     return null;
   }
 
@@ -63,34 +54,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
   }
 
-  void _onAuthStateChanged(AuthState? previous, AuthState next) {
-    final nextError = next.errorMessage;
-    if (nextError == null) return;
-    if (nextError == previous?.errorMessage) return;
-    if (_isShowingErrorDialog) return;
-
-    _isShowingErrorDialog = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        if (!mounted) return;
-        await showGenericErrorDialog(
-          context,
-          title: 'Error',
-          details: nextError,
-        );
-      } finally {
-        _isShowingErrorDialog = false;
-      }
-
-      if (!mounted) return;
-      ref.read(authViewModelProvider.notifier).clearError();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authViewModelProvider);
     final isSubmitting = authState.isSubmitting;
+    final errorMessage = authState.errorMessage;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -121,14 +89,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'El Ponce Repartidor',
+                                  'Múltiple El Ponce',
                                   style: Theme.of(
                                     context,
                                   ).textTheme.headlineSmall,
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Gestiona rutas, retiros en local y entregas desde un solo turno.',
+                                  'App de repartidor: gestiona rutas, retiros en local y entregas desde un solo turno.',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
                                         color: Theme.of(
@@ -137,31 +105,67 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       ),
                                 ),
                                 const SizedBox(height: 20),
-                                TextFormField(
-                                  key: const ValueKey('login_email'),
-                                  controller: _emailController,
-                                  keyboardType: TextInputType.emailAddress,
-                                  autofillHints: const [AutofillHints.email],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Correo electrónico',
-                                    hintText: 'tu@correo.com',
+                                if (errorMessage != null) ...[
+                                  AuthMessageBanner(
+                                    key: const ValueKey('login_error'),
+                                    message: errorMessage,
                                   ),
-                                  validator: _validateEmail,
-                                  enabled: !isSubmitting,
-                                ),
-                                const SizedBox(height: 12),
-                                TextFormField(
-                                  key: const ValueKey('login_password'),
-                                  controller: _passwordController,
-                                  obscureText: true,
-                                  autofillHints: const [AutofillHints.password],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Contraseña',
-                                    hintText: '••••••••',
+                                  const SizedBox(height: 16),
+                                ],
+                                AutofillGroup(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      TextFormField(
+                                        key: const ValueKey('login_email'),
+                                        controller: _emailController,
+                                        keyboardType:
+                                            TextInputType.emailAddress,
+                                        textInputAction: TextInputAction.next,
+                                        autofillHints: const [
+                                          AutofillHints.email,
+                                        ],
+                                        decoration: const InputDecoration(
+                                          labelText: 'Correo electrónico',
+                                          hintText: 'tu@correo.com',
+                                        ),
+                                        validator: _validateEmail,
+                                        enabled: !isSubmitting,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      TextFormField(
+                                        key: const ValueKey('login_password'),
+                                        controller: _passwordController,
+                                        obscureText: _obscurePassword,
+                                        autofillHints: const [
+                                          AutofillHints.password,
+                                        ],
+                                        decoration: InputDecoration(
+                                          labelText: 'Contraseña',
+                                          hintText: '••••••••',
+                                          suffixIcon: IconButton(
+                                            tooltip: _obscurePassword
+                                                ? 'Mostrar contraseña'
+                                                : 'Ocultar contraseña',
+                                            onPressed: () => setState(() {
+                                              _obscurePassword =
+                                                  !_obscurePassword;
+                                            }),
+                                            icon: Icon(
+                                              _obscurePassword
+                                                  ? Icons.visibility_outlined
+                                                  : Icons
+                                                        .visibility_off_outlined,
+                                            ),
+                                          ),
+                                        ),
+                                        validator: _validatePassword,
+                                        enabled: !isSubmitting,
+                                        onFieldSubmitted: (_) => _submit(),
+                                      ),
+                                    ],
                                   ),
-                                  validator: _validatePassword,
-                                  enabled: !isSubmitting,
-                                  onFieldSubmitted: (_) => _submit(),
                                 ),
                                 const SizedBox(height: 16),
                                 FilledButton(

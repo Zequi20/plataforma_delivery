@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "Pedidos Repartidor" "\0"
+            VALUE "FileDescription", "El Ponce driver" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "y4pido_repartidor" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
             VALUE "OriginalFilename", "y4pido_repartidor.exe" "\0"
-            VALUE "ProductName", "Pedidos Repartidor" "\0"
+            VALUE "ProductName", "El Ponce driver" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

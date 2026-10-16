@@ -10,6 +10,7 @@ import '../../data/repositories/api_auth_repository.dart';
 import '../../domain/entities/app_role.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/profile_update.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../../../notifications/data/notification_device_service.dart';
 
@@ -22,6 +23,16 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 final authViewModelProvider = NotifierProvider<AuthViewModel, AuthState>(
   AuthViewModel.new,
 );
+
+const String _sessionExpiredMessage =
+    'Tu sesión venció. Inicia sesión nuevamente.';
+const String _invalidCredentialsMessage = 'Correo o contraseña incorrectos.';
+const String _connectionErrorMessage =
+    'No pudimos conectarnos. Revisa tu conexión e intenta nuevamente.';
+const String _tooManyAttemptsMessage =
+    'Demasiados intentos. Espera un momento y vuelve a intentar.';
+const String _accountDisabledMessage =
+    'Tu cuenta está desactivada. Comunícate con operaciones para ayudarte.';
 
 @immutable
 class AuthState {
@@ -61,6 +72,16 @@ class AuthState {
   }
 }
 
+/// Error raised by account actions that the screen shows next to the action.
+class AuthActionException implements Exception {
+  const AuthActionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class AuthViewModel extends Notifier<AuthState> {
   bool _isSigningOut = false;
 
@@ -84,9 +105,7 @@ class AuthViewModel extends Notifier<AuthState> {
       }
       _applySession(session);
     } on AuthSessionExpiredException {
-      state = const AuthState(
-        errorMessage: 'Tu sesión venció. Inicia sesión nuevamente.',
-      );
+      state = const AuthState(errorMessage: _sessionExpiredMessage);
     } catch (error) {
       debugPrint('No se pudo restaurar la sesión: ${error.runtimeType}');
       if (state.isInitializing) {
@@ -104,9 +123,7 @@ class AuthViewModel extends Notifier<AuthState> {
     if (!state.isAuthenticated) return;
 
     ref.read(notificationDeviceServiceProvider).clearLocalSession();
-    state = const AuthState(
-      errorMessage: 'Tu sesión venció. Inicia sesión nuevamente.',
-    );
+    state = const AuthState(errorMessage: _sessionExpiredMessage);
   }
 
   void _applySession(AuthSession session) {
@@ -140,7 +157,7 @@ class AuthViewModel extends Notifier<AuthState> {
       if (session == null) {
         state = state.copyWith(
           isSubmitting: false,
-          errorMessage: 'Usuario o contraseña inválidos.',
+          errorMessage: _invalidCredentialsMessage,
         );
         return;
       }
@@ -150,6 +167,20 @@ class AuthViewModel extends Notifier<AuthState> {
       final resolvedError = _resolveLoginError(error);
       state = state.copyWith(isSubmitting: false, errorMessage: resolvedError);
     }
+  }
+
+  /// Saves name and phone. Throws [AuthActionException] on failure.
+  Future<void> updateProfile(ProfileUpdate update) async {
+    if (update.isEmpty) return;
+
+    final AppUser user;
+    try {
+      user = await ref.read(authRepositoryProvider).updateProfile(update);
+    } catch (error) {
+      throw AuthActionException(_resolveProfileError(error));
+    }
+    if (!state.isAuthenticated) return;
+    state = state.copyWith(user: user);
   }
 
   Future<void> logout() async {
@@ -188,20 +219,24 @@ class AuthViewModel extends Notifier<AuthState> {
       final problem = error.problemDetails;
       final statusCode = resolveErrorStatusCode(error, details: problem);
       if (statusCode == null) {
-        return 'No se pudo conectar con el servidor.';
+        return _connectionErrorMessage;
       }
 
       if (statusCode == 400) {
-        return 'Los datos de inicio de sesión no son válidos.';
+        return _validationMessage(problem) ??
+            'Revisa el correo y la contraseña.';
       }
       if (statusCode == 401) {
-        return 'Usuario o contraseña incorrectos.';
+        return _invalidCredentialsMessage;
       }
       if (statusCode == 403) {
+        if (_hasTitle(problem, 'Account disabled')) {
+          return _accountDisabledMessage;
+        }
         return 'Tu cuenta está inactiva o no tiene permisos para ingresar.';
       }
       if (statusCode == 429) {
-        return 'Demasiados intentos. Intenta más tarde.';
+        return _tooManyAttemptsMessage;
       }
       if (statusCode >= 500) {
         return 'El servidor de autenticación no responde correctamente.';
@@ -210,5 +245,57 @@ class AuthViewModel extends Notifier<AuthState> {
       return 'No se pudo iniciar sesión. Intenta nuevamente.';
     }
     return 'No se pudo iniciar sesión. Intenta nuevamente.';
+  }
+
+  String _resolveProfileError(Object error) {
+    if (error is AuthSessionExpiredException) return _sessionExpiredMessage;
+    if (error is! DioException) {
+      return 'No pudimos guardar tus datos. Intenta nuevamente.';
+    }
+
+    final problem = error.problemDetails;
+    final statusCode = resolveErrorStatusCode(error, details: problem);
+    if (statusCode == null) return _connectionErrorMessage;
+    if (statusCode == 400) {
+      return _validationMessage(problem) ??
+          switch (_problemField(problem)) {
+            'nickname' => 'El nombre debe tener entre 1 y 255 caracteres.',
+            'phone' => 'El teléfono debe tener entre 5 y 20 caracteres.',
+            _ => 'Revisa los datos ingresados.',
+          };
+    }
+    if (statusCode == 401) return _sessionExpiredMessage;
+    if (statusCode == 429) return _tooManyAttemptsMessage;
+    return 'No pudimos guardar tus datos. Intenta nuevamente.';
+  }
+
+  bool _hasTitle(ProblemDetails? problem, String title) {
+    return problem?.title?.trim().toLowerCase() == title.toLowerCase();
+  }
+
+  /// Validation errors (400) carry a `message` that is already in Spanish.
+  String? _validationMessage(ProblemDetails? problem) {
+    final message = problem?.extensions['message'];
+    if (message is String && message.trim().isNotEmpty) return message.trim();
+    return problem?.firstViolationMessage;
+  }
+
+  String? _problemField(ProblemDetails? problem) {
+    final field = problem?.extensions['field'];
+    if (field is String && field.trim().isNotEmpty) return field.trim();
+
+    final invalidParams = problem?.extensions['invalid-params'];
+    if (invalidParams is List && invalidParams.isNotEmpty) {
+      final first = invalidParams.first;
+      if (first is Map) {
+        final name = first['name'] ?? first['field'];
+        if (name is String && name.trim().isNotEmpty) return name.trim();
+      }
+    }
+    for (final violation in problem?.violations ?? const <ProblemViolation>[]) {
+      final path = violation.path?.trim();
+      if (path != null && path.isNotEmpty) return path;
+    }
+    return null;
   }
 }

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:y4pido_repartidor/features/auth/data/repositories/api_auth_repository.dart';
 import 'package:y4pido_repartidor/features/auth/data/storage/auth_session_storage.dart';
 import 'package:y4pido_repartidor/features/auth/domain/entities/app_role.dart';
+import 'package:y4pido_repartidor/features/auth/domain/entities/profile_update.dart';
 import 'package:y4pido_repartidor/features/auth/domain/repositories/auth_repository.dart';
 
 void main() {
@@ -394,6 +395,79 @@ void main() {
     expect(storage.value.hasTokens, isFalse);
     expect(logoutRequests, 2);
   });
+
+  test(
+    'profile update sends only the included fields and keeps the courier id',
+    () async {
+      final storage = _MemoryAuthSessionStorage();
+      final dio = Dio();
+      Object? patchBody;
+      final accessToken = _jwt(<String, Object?>{
+        'email': 'courier@example.com',
+        'roles': <String>['COURIER'],
+      });
+      dio.httpClientAdapter = _CallbackAdapter((request) {
+        if (request.path.endsWith('/auth/login')) {
+          return _jsonResponse(
+            request,
+            statusCode: 200,
+            data: <String, Object?>{
+              'user': <String, Object?>{
+                'id': 7,
+                'email': 'courier@example.com',
+                'roles': <String>['COURIER'],
+                'courier': <String, Object?>{'id': 42},
+              },
+              'tokens': <String, Object?>{
+                'accessToken': accessToken,
+                'refreshToken': 'refresh-profile',
+              },
+            },
+          );
+        }
+        if (request.method == 'PATCH' && request.path.endsWith('/auth/me')) {
+          patchBody = request.data;
+          // `PATCH /auth/me` answers without the expanded courier profile.
+          return _jsonResponse(
+            request,
+            statusCode: 200,
+            data: const <String, Object?>{
+              'id': 7,
+              'email': 'courier@example.com',
+              'nickname': 'Ana',
+              'phone': '0981123456',
+              'roles': <String>['COURIER'],
+            },
+          );
+        }
+        throw StateError('Unexpected request: ${request.path}');
+      });
+      final repository = ApiAuthRepository(
+        dio: dio,
+        storage: storage,
+        baseUrl: baseUrl,
+      );
+      addTearDown(repository.dispose);
+      await repository.login(
+        email: 'courier@example.com',
+        password: 'short',
+        requestedRole: AppRole.courier,
+      );
+      final emitted = repository.sessionChanges.first;
+
+      final user = await repository.updateProfile(
+        const ProfileUpdate(phone: '0981123456', includesPhone: true),
+      );
+
+      expect(patchBody, <String, Object?>{'phone': '0981123456'});
+      expect(user.phone, '0981123456');
+      expect(user.nickname, 'Ana');
+      expect(user.id, '7');
+      expect(user.courierId, '42');
+      expect((await emitted)?.user.phone, '0981123456');
+      expect(storage.value.refreshToken, 'refresh-profile');
+    },
+  );
 }
 
 class _MemoryAuthSessionStorage implements AuthSessionStorage {
