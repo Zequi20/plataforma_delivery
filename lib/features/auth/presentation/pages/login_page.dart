@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/app_role.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/auth_message_banner.dart';
+import 'password_reset_page.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -52,6 +53,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           password: _passwordController.text,
           role: AppRole.courier,
         );
+  }
+
+  Future<void> _openPasswordReset() async {
+    ref.read(authViewModelProvider.notifier).clearError();
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => PasswordResetPage(initialEmail: _emailController.text),
+      ),
+    );
+    if (changed != true || !mounted) return;
+    _passwordController.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Contraseña actualizada. Ya puedes iniciar sesión.'),
+      ),
+    );
   }
 
   @override
@@ -184,6 +201,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                           ),
                                         )
                                       : const Text('Entrar'),
+                                ),
+                                const SizedBox(height: 8),
+                                TextButton(
+                                  key: const ValueKey('forgot_password_button'),
+                                  onPressed: isSubmitting
+                                      ? null
+                                      : _openPasswordReset,
+                                  child: const Text(
+                                    '¿Olvidaste tu contraseña?',
+                                  ),
                                 ),
                               ],
                             ),
