@@ -44,6 +44,7 @@ const Map<String, List<String>> orderStatusWorkflows = <String, List<String>>{
 const Map<String, List<String>> orderStatusVisualTimelines = <String, List<String>>{
   'DELIVERY': <String>['ASSIGNED', 'PICKED_UP', 'DELIVERED'],
   'PICKUP': <String>['ASSIGNED', 'PICKED_UP', 'DELIVERED'],
+  'SERVICE': <String>['ASSIGNED', 'PICKED_UP', 'DELIVERED'],
 };
 const Map<String, Map<String, Map<String, String>>> orderStatusLabels =
     <String, Map<String, Map<String, String>>>{
@@ -64,6 +65,14 @@ const Map<String, Map<String, Map<String, String>>> orderStatusLabels =
         'DELIVERED': 'Retirado',
         'CANCELED': 'Cancelado',
       },
+      'SERVICE': <String, String>{
+        'PLACED': 'Recibido',
+        'CONFIRMED': 'Confirmado',
+        'ASSIGNED': 'Confirmado',
+        'PICKED_UP': 'Confirmado',
+        'DELIVERED': 'Realizado',
+        'CANCELED': 'Cancelado',
+      },
   },
   'merchant': <String, Map<String, String>>{
       'DELIVERY': <String, String>{
@@ -82,6 +91,14 @@ const Map<String, Map<String, Map<String, String>>> orderStatusLabels =
         'DELIVERED': 'Retirado',
         'CANCELED': 'Cancelado',
       },
+      'SERVICE': <String, String>{
+        'PLACED': 'Creado',
+        'CONFIRMED': 'Confirmado',
+        'ASSIGNED': 'Confirmado',
+        'PICKED_UP': 'Confirmado',
+        'DELIVERED': 'Realizado',
+        'CANCELED': 'Cancelado',
+      },
   },
   'courier': <String, Map<String, String>>{
       'DELIVERY': <String, String>{
@@ -93,6 +110,14 @@ const Map<String, Map<String, Map<String, String>>> orderStatusLabels =
         'CANCELED': 'Cancelado',
       },
       'PICKUP': <String, String>{
+        'PLACED': 'Recibido',
+        'CONFIRMED': 'Listo para retirar en local',
+        'ASSIGNED': 'Repartidor asignado',
+        'PICKED_UP': 'En camino',
+        'DELIVERED': 'Entregado',
+        'CANCELED': 'Cancelado',
+      },
+      'SERVICE': <String, String>{
         'PLACED': 'Recibido',
         'CONFIRMED': 'Listo para retirar en local',
         'ASSIGNED': 'Repartidor asignado',
