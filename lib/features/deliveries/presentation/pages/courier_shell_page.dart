@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_env.dart';
 import '../../../../core/location/device_location_service.dart';
 import '../../../../core/location/external_map_launcher.dart';
 import '../../../../core/ui/app_copy.dart';
@@ -19,6 +20,7 @@ import '../../../auth/presentation/pages/profile_form_page.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../auth/presentation/widgets/account_links.dart';
 import '../../../notifications/domain/entities/app_notification.dart';
+import '../../../logistics/presentation/pages/route_section.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/delivery_location.dart';
@@ -47,6 +49,11 @@ enum _CourierSection {
     icon: Icons.space_dashboard_outlined,
     selectedIcon: Icons.space_dashboard,
   ),
+  route(
+    label: 'Recorrido',
+    icon: Icons.route_outlined,
+    selectedIcon: Icons.route,
+  ),
   earnings(
     label: 'Historial',
     icon: Icons.history_outlined,
@@ -69,8 +76,16 @@ enum _CourierSection {
   final IconData selectedIcon;
 }
 
+/// "Recorrido" (carrier route sheets) only exists while logistics is enabled.
+final List<_CourierSection> _visibleSections = [
+  for (final section in _CourierSection.values)
+    if (section != _CourierSection.route || AppEnv.logisticsEnabled) section,
+];
+
 class _CourierShellPageState extends ConsumerState<CourierShellPage> {
   int _selectedIndex = 0;
+
+  _CourierSection get _selectedSection => _visibleSections[_selectedIndex];
 
   @override
   Widget build(BuildContext context) {
@@ -124,25 +139,27 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: dashboard.when(
-                loading: () => const _LoadingPage(),
-                error: (error, stackTrace) => _ErrorPage(
-                  message: error.toString(),
-                  onRetry: () {
-                    ref
-                        .read(courierDashboardViewModelProvider.notifier)
-                        .refresh();
-                  },
-                ),
-                data: (state) => RefreshIndicator(
-                  onRefresh: () {
-                    return ref
-                        .read(courierDashboardViewModelProvider.notifier)
-                        .refresh();
-                  },
-                  child: _pageFor(state),
-                ),
-              ),
+              child: _selectedSection == _CourierSection.route
+                  ? const RouteSection()
+                  : dashboard.when(
+                      loading: () => const _LoadingPage(),
+                      error: (error, stackTrace) => _ErrorPage(
+                        message: error.toString(),
+                        onRetry: () {
+                          ref
+                              .read(courierDashboardViewModelProvider.notifier)
+                              .refresh();
+                        },
+                      ),
+                      data: (state) => RefreshIndicator(
+                        onRefresh: () {
+                          return ref
+                              .read(courierDashboardViewModelProvider.notifier)
+                              .refresh();
+                        },
+                        child: _pageFor(state),
+                      ),
+                    ),
             ),
             if (dashboardState?.currentOffer != null)
               Positioned.fill(
@@ -169,7 +186,7 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
         selectedIndex: _selectedIndex,
         onDestinationSelected: _selectSection,
         destinations: [
-          for (final section in _CourierSection.values)
+          for (final section in _visibleSections)
             NavigationDestination(
               icon: Icon(section.icon),
               selectedIcon: Icon(section.selectedIcon),
@@ -181,9 +198,11 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
   }
 
   Widget _pageFor(CourierDashboardState state) {
-    switch (_CourierSection.values[_selectedIndex]) {
+    switch (_selectedSection) {
       case _CourierSection.deliveries:
         return _HomeTab(state: state, onOpenDetails: _showDeliveryDetails);
+      case _CourierSection.route:
+        return const RouteSection();
       case _CourierSection.earnings:
         return _EarningsTab(state: state, onOpenDetails: _showDeliveryDetails);
       case _CourierSection.account:
@@ -469,7 +488,7 @@ class _CourierNavigationDrawer extends StatelessWidget {
       onDestinationSelected: onDestinationSelected,
       children: [
         _CourierDrawerHeader(email: email),
-        for (final section in _CourierSection.values)
+        for (final section in _visibleSections)
           NavigationDrawerDestination(
             icon: Icon(section.icon),
             selectedIcon: Icon(section.selectedIcon),

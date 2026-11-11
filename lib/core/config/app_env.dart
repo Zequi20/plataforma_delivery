@@ -38,6 +38,11 @@ class AppEnv {
     'ACCOUNT_DELETION_URL',
   );
 
+  /// Shows the "Recorrido" section for carrier route sheets (Fixy). Requires
+  /// LOGISTICS_ENABLED=true in orders-svc too. Off by default.
+  static const bool logisticsEnabled =
+      String.fromEnvironment('LOGISTICS_ENABLED') == 'true';
+
   static String get ordersSocketBaseUrl {
     final uri = Uri.tryParse(ordersBaseUrl);
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
