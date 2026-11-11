@@ -70,6 +70,44 @@ Uri googleMapsDirectionsUri({
   return Uri.https('www.google.com', '/maps/dir/', queryParameters);
 }
 
+/// Opens Google Maps searching free text: a plus code ("GFFQ+VMF Coronel
+/// Oviedo") or an address as the carrier wrote it. Used when a stop has no
+/// coordinates; Maps resolves plus codes by itself.
+abstract interface class ExternalMapSearchLauncher {
+  Future<bool> openSearch({required String query});
+}
+
+final externalMapSearchLauncherProvider = Provider<ExternalMapSearchLauncher>((
+  ref,
+) {
+  return const GoogleMapsSearchLauncher();
+});
+
+class GoogleMapsSearchLauncher implements ExternalMapSearchLauncher {
+  const GoogleMapsSearchLauncher();
+
+  @override
+  Future<bool> openSearch({required String query}) {
+    return launchUrl(
+      googleMapsSearchUri(query),
+      mode: kIsWeb
+          ? LaunchMode.platformDefault
+          : LaunchMode.externalApplication,
+    );
+  }
+}
+
+Uri googleMapsSearchUri(String query) {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty) {
+    throw ArgumentError('La búsqueda no puede estar vacía.');
+  }
+  return Uri.https('www.google.com', '/maps/search/', {
+    'api': '1',
+    'query': trimmed,
+  });
+}
+
 bool _areValidCoordinates({
   required double latitude,
   required double longitude,
