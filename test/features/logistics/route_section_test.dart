@@ -225,4 +225,73 @@ void main() {
     );
     expect(repository.route!.shipmentById(1)!.status, ShipmentStatus.delivered);
   });
+
+  testWidgets('builds only the visible stops of a long sheet', (tester) async {
+    const stopCount = 120;
+    final repository = FakeLogisticsRepository(
+      route: LogisticsRoute(
+        id: 9,
+        status: RouteStatus.inProgress,
+        version: 0,
+        businessDate: '2026-11-12',
+        carrierName: 'Fixy Logística',
+        sheetNumber: '16523',
+        stops: [
+          for (var id = 1; id <= stopCount; id++)
+            RouteStop(
+              id: id,
+              sequence: id,
+              addressText: 'Calle Ficticia $id',
+              shipments: [
+                LogisticsShipment(
+                  id: id,
+                  trackingNumber: '${700000 + id}',
+                  packages: 1,
+                  amountToCollect: 100000,
+                  collectedAmount: 0,
+                  status: ShipmentStatus.received,
+                  collectionStatus: CollectionStatus.pending,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(
+            const FakeAuthRepository(artificialDelay: Duration.zero),
+          ),
+          logisticsRepositoryProvider.overrideWithValue(repository),
+          pendingAttemptStoreProvider.overrideWithValue(
+            InMemoryPendingAttemptStore(),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: RouteSection())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final built = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('stop_card_'),
+    );
+    expect(built.evaluate().length, lessThan(20));
+
+    // The last stop is built when it scrolls into view and still opens.
+    final last = find.byKey(const ValueKey('stop_card_$stopCount'));
+    await tester.scrollUntilVisible(
+      last,
+      600,
+      maxScrolls: 100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.text('Parada $stopCount'), findsOneWidget);
+  });
 }

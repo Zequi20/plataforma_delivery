@@ -246,169 +246,185 @@ class _RouteBody extends ConsumerWidget {
     final differences = collectionDifferences(route);
     final difference = route.collectedAmount - route.deliveredExpectedAmount;
 
-    return ListView(
-      key: const ValueKey('route_section_list'),
-      padding: AppInsets.listPage,
-      children: [
-        _primaryAction(context),
-        if (differences.isNotEmpty && route.status != RouteStatus.closed) ...[
-          const SizedBox(height: AppSpacing.sm),
-          ActionRequiredCard(
-            key: const ValueKey('difference_card'),
-            tone: differenceTone(difference),
-            title:
-                '${describeMoneyDifference(difference)}: ${differences.length} ${differences.length == 1 ? 'guía cobrada' : 'guías cobradas'} por otro monto.',
-            detail:
-                'Cobraste ${formatGs(route.collectedAmount)} de ${formatGs(route.deliveredExpectedAmount)} a cobrar por lo entregado.',
-            actionLabel: 'Revisar',
-            onAction: () => _push(context, const RouteClosePage()),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${route.carrierName} · planilla ${route.sheetNumber}',
-                  style: theme.textTheme.titleMedium,
-                ),
-                Text(
-                  '${formatBusinessDate(route.businessDate)} · ${route.status.label} · '
-                  '${route.stops.length} paradas · ${route.packagesCount} bultos',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                StageStepper(
-                  stages: [
-                    Stage(
-                      'Recibir paquetes',
-                      route.status == RouteStatus.assigned
+    // Everything above the stops: action, summary, search and filters.
+    final header = <Widget>[
+      _primaryAction(context),
+      if (differences.isNotEmpty && route.status != RouteStatus.closed) ...[
+        const SizedBox(height: AppSpacing.sm),
+        ActionRequiredCard(
+          key: const ValueKey('difference_card'),
+          tone: differenceTone(difference),
+          title:
+              '${describeMoneyDifference(difference)}: ${differences.length} ${differences.length == 1 ? 'guía cobrada' : 'guías cobradas'} por otro monto.',
+          detail:
+              'Cobraste ${formatGs(route.collectedAmount)} de ${formatGs(route.deliveredExpectedAmount)} a cobrar por lo entregado.',
+          actionLabel: 'Revisar',
+          onAction: () => _push(context, const RouteClosePage()),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.md),
+      Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${route.carrierName} · planilla ${route.sheetNumber}',
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                '${formatBusinessDate(route.businessDate)} · ${route.status.label} · '
+                '${route.stops.length} paradas · ${route.packagesCount} bultos',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              StageStepper(
+                stages: [
+                  Stage(
+                    'Recibir paquetes',
+                    route.status == RouteStatus.assigned
+                        ? StageState.current
+                        : StageState.done,
+                  ),
+                  Stage('Entregar y cobrar', switch (route.status) {
+                    RouteStatus.assigned => StageState.blocked,
+                    RouteStatus.inProgress =>
+                      route.pendingCount > 0
                           ? StageState.current
                           : StageState.done,
-                    ),
-                    Stage('Entregar y cobrar', switch (route.status) {
-                      RouteStatus.assigned => StageState.blocked,
-                      RouteStatus.inProgress =>
-                        route.pendingCount > 0
-                            ? StageState.current
-                            : StageState.done,
-                      RouteStatus.closed => StageState.done,
-                    }, hint: '$done/${route.shipments.length}'),
-                    Stage('Cerrar y rendir', switch (route.status) {
-                      RouteStatus.closed => StageState.done,
-                      RouteStatus.inProgress =>
-                        route.pendingCount == 0
-                            ? StageState.current
-                            : StageState.pending,
-                      RouteStatus.assigned => StageState.blocked,
-                    }),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                RouteProgress(done: done, total: route.shipments.length),
-                const SizedBox(height: AppSpacing.md),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: AppSpacing.sm,
-                  crossAxisSpacing: AppSpacing.sm,
-                  childAspectRatio: 2.1,
-                  children: [
-                    MetricTile(
-                      label: 'Pendientes',
-                      value: '${route.pendingCount}',
-                      tone: LogisticsTone.info,
-                      icon: Icons.local_shipping_outlined,
-                      hint: route.failedCount > 0
-                          ? 'Incluye ${route.failedCount} para reintentar'
-                          : null,
-                      onTap: () => onFilter(_StopFilter.pending),
-                    ),
-                    MetricTile(
-                      label: 'Entregadas',
-                      value: '${route.deliveredCount}',
-                      tone: LogisticsTone.success,
-                      icon: Icons.check_circle_outline,
-                      onTap: () => onFilter(_StopFilter.done),
-                    ),
-                    MetricTile(
-                      label: 'No entregadas',
-                      value: '${route.failedCount}',
-                      tone: LogisticsTone.neutral,
-                      hint: 'Se pueden reintentar',
-                      icon: Icons.error_outline,
-                      onTap: () => onFilter(_StopFilter.done),
-                    ),
-                    MetricTile(
-                      label: 'Cobrado',
-                      value: formatGs(route.collectedAmount),
-                      tone: differences.isEmpty
-                          ? LogisticsTone.neutral
-                          : differenceTone(difference),
-                      icon: Icons.payments_outlined,
-                      hint:
-                          'de ${formatGs(route.deliveredExpectedAmount)} a cobrar por lo entregado',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          controller: search,
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Buscar por guía o destinatario',
-          ),
-          onChanged: (_) => onSearchChanged(),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          children: [
-            for (final option in _StopFilter.values)
-              ChoiceChip(
-                label: Text(option.label),
-                selected: option == filter,
-                onSelected: (_) => onFilter(option),
+                    RouteStatus.closed => StageState.done,
+                  }, hint: '$done/${route.shipments.length}'),
+                  Stage('Cerrar y rendir', switch (route.status) {
+                    RouteStatus.closed => StageState.done,
+                    RouteStatus.inProgress =>
+                      route.pendingCount == 0
+                          ? StageState.current
+                          : StageState.pending,
+                    RouteStatus.assigned => StageState.blocked,
+                  }),
+                ],
               ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (stops.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-            child: Center(
-              child: Text(
-                filter == _StopFilter.pending && route.pendingCount == 0
-                    ? 'No quedan paradas pendientes.'
-                    : 'No hay paradas con este filtro.',
+              const SizedBox(height: AppSpacing.lg),
+              RouteProgress(done: done, total: route.shipments.length),
+              const SizedBox(height: AppSpacing.md),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: AppSpacing.sm,
+                crossAxisSpacing: AppSpacing.sm,
+                childAspectRatio: 2.1,
+                children: [
+                  MetricTile(
+                    label: 'Pendientes',
+                    value: '${route.pendingCount}',
+                    tone: LogisticsTone.info,
+                    icon: Icons.local_shipping_outlined,
+                    hint: route.failedCount > 0
+                        ? 'Incluye ${route.failedCount} para reintentar'
+                        : null,
+                    onTap: () => onFilter(_StopFilter.pending),
+                  ),
+                  MetricTile(
+                    label: 'Entregadas',
+                    value: '${route.deliveredCount}',
+                    tone: LogisticsTone.success,
+                    icon: Icons.check_circle_outline,
+                    onTap: () => onFilter(_StopFilter.done),
+                  ),
+                  MetricTile(
+                    label: 'No entregadas',
+                    value: '${route.failedCount}',
+                    tone: LogisticsTone.neutral,
+                    hint: 'Se pueden reintentar',
+                    icon: Icons.error_outline,
+                    onTap: () => onFilter(_StopFilter.done),
+                  ),
+                  MetricTile(
+                    label: 'Cobrado',
+                    value: formatGs(route.collectedAmount),
+                    tone: differences.isEmpty
+                        ? LogisticsTone.neutral
+                        : differenceTone(difference),
+                    icon: Icons.payments_outlined,
+                    hint:
+                        'de ${formatGs(route.deliveredExpectedAmount)} a cobrar por lo entregado',
+                  ),
+                ],
               ),
-            ),
-          )
-        else
-          for (final stop in stops) ...[
-            _StopCard(stop: stop),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-        if (route.status == RouteStatus.inProgress) ...[
-          const SizedBox(height: AppSpacing.lg),
-          OutlinedButton.icon(
-            key: const ValueKey('open_close_route_button'),
-            style: fieldOutlinedStyle,
-            icon: const Icon(Icons.assignment_turned_in_outlined),
-            label: const Text('Terminar el día y cerrar recorrido'),
-            onPressed: () => _push(context, const RouteClosePage()),
+            ],
           ),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      TextField(
+        controller: search,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          hintText: 'Buscar por guía o destinatario',
+        ),
+        onChanged: (_) => onSearchChanged(),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Wrap(
+        spacing: AppSpacing.sm,
+        children: [
+          for (final option in _StopFilter.values)
+            ChoiceChip(
+              label: Text(option.label),
+              selected: option == filter,
+              onSelected: (_) => onFilter(option),
+            ),
         ],
+      ),
+      const SizedBox(height: AppSpacing.md),
+      if (stops.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          child: Center(
+            child: Text(
+              filter == _StopFilter.pending && route.pendingCount == 0
+                  ? 'No quedan paradas pendientes.'
+                  : 'No hay paradas con este filtro.',
+            ),
+          ),
+        ),
+    ];
+    final footer = <Widget>[
+      if (route.status == RouteStatus.inProgress) ...[
+        const SizedBox(height: AppSpacing.lg),
+        OutlinedButton.icon(
+          key: const ValueKey('open_close_route_button'),
+          style: fieldOutlinedStyle,
+          icon: const Icon(Icons.assignment_turned_in_outlined),
+          label: const Text('Terminar el día y cerrar recorrido'),
+          onPressed: () => _push(context, const RouteClosePage()),
+        ),
       ],
+    ];
+
+    // A sheet can have more than a hundred stops: build only the ones that
+    // scroll into view instead of paging, which is awkward with one hand on
+    // the street; the search finds any guide.
+    return ListView.builder(
+      key: const ValueKey('route_section_list'),
+      padding: AppInsets.listPage,
+      itemCount: header.length + stops.length + footer.length,
+      itemBuilder: (context, index) {
+        if (index < header.length) return header[index];
+        final stopIndex = index - header.length;
+        if (stopIndex < stops.length) {
+          final stop = stops[stopIndex];
+          return Padding(
+            key: ValueKey('stop_item_${stop.id}'),
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: _StopCard(stop: stop),
+          );
+        }
+        return footer[stopIndex - stops.length];
+      },
     );
   }
 }
