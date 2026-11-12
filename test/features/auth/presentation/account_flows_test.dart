@@ -11,6 +11,7 @@ import 'package:y4pido_repartidor/features/auth/presentation/viewmodels/auth_vie
 import 'package:y4pido_repartidor/features/deliveries/data/repositories/fake_deliveries_repository.dart';
 import 'package:y4pido_repartidor/features/deliveries/presentation/viewmodels/courier_dashboard_viewmodel.dart';
 import 'package:y4pido_repartidor/features/notifications/data/notification_device_service.dart';
+import '../../../helpers/logistics_overrides.dart';
 
 void main() {
   Future<void> pumpApp(
@@ -22,6 +23,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...noLogisticsRouteOverrides(),
           authRepositoryProvider.overrideWithValue(authRepository),
           notificationDeviceServiceProvider.overrideWithValue(_NoopRegistrar()),
           deliveriesRepositoryProvider.overrideWithValue(

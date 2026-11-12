@@ -10,6 +10,7 @@ import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_t
 import 'package:y4pido_repartidor/features/deliveries/presentation/pages/courier_shell_page.dart';
 import 'package:y4pido_repartidor/features/deliveries/presentation/viewmodels/courier_dashboard_viewmodel.dart';
 import 'package:y4pido_repartidor/features/deliveries/presentation/widgets/delivery_order_items_card.dart';
+import '../../../helpers/logistics_overrides.dart';
 
 class _FixedLocationService implements DeviceLocationService {
   const _FixedLocationService();
@@ -31,6 +32,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...noLogisticsRouteOverrides(),
           deliveriesRepositoryProvider.overrideWithValue(
             FakeDeliveriesRepository(artificialDelay: Duration.zero),
           ),

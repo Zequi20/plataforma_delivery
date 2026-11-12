@@ -42,6 +42,7 @@ class RouteState {
     this.settlement,
     this.isBusy = false,
     this.disabled = false,
+    this.syncFailing = false,
     this.errorMessage,
     this.noticeMessage,
   });
@@ -57,6 +58,9 @@ class RouteState {
 
   /// The logistics module is off in orders-svc.
   final bool disabled;
+
+  /// The last send did not reach the server: probably no signal right now.
+  final bool syncFailing;
   final String? errorMessage;
   final String? noticeMessage;
 
@@ -75,6 +79,7 @@ class RouteState {
     List<PendingAttempt>? pending,
     RouteSettlement? settlement,
     bool? isBusy,
+    bool? syncFailing,
     bool clearSettlement = false,
     bool clearError = false,
     bool clearNotice = false,
@@ -89,6 +94,7 @@ class RouteState {
       settlement: clearSettlement ? null : settlement ?? this.settlement,
       isBusy: isBusy ?? this.isBusy,
       disabled: disabled,
+      syncFailing: syncFailing ?? this.syncFailing,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       noticeMessage: clearNotice ? null : noticeMessage ?? this.noticeMessage,
     );
@@ -101,6 +107,10 @@ class RouteState {
 /// lost answer never records a delivery or a collection twice.
 class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
   bool _flushing = false;
+  Timer? _retryTimer;
+
+  /// Pending attempts are resent on their own while there are any.
+  static const Duration retryInterval = Duration(seconds: 20);
   String? _receiptKey;
   String? _closeKey;
 
@@ -114,6 +124,7 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
 
   @override
   Future<RouteState> build() async {
+    ref.onDispose(() => _retryTimer?.cancel());
     final pending = await _store.read(_accountId);
     final loaded = await _load(pending);
     if (pending.isNotEmpty && loaded.route != null) {
@@ -200,6 +211,7 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
 
   void _emit(RouteState next) {
     state = AsyncData(next);
+    _syncRetryTimer(next.pending.isNotEmpty);
   }
 
   Future<void> refresh() async {
@@ -328,6 +340,7 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
       final latest = _current!;
       _emit(
         latest.copyWith(
+          syncFailing: false,
           route: latest.route?.withShipment(saved),
           noticeMessage: successNotice,
         ),
@@ -338,8 +351,9 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
         await _replacePending(attempt.withError(error.message));
         _emit(
           _current!.copyWith(
+            syncFailing: true,
             noticeMessage:
-                'Sin señal: la guía quedó guardada y se enviará sola al reconectar.',
+                'Guardado en el dispositivo · Se enviará automáticamente.',
           ),
         );
         return false;
@@ -363,6 +377,15 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
       }
       return true;
     }
+  }
+
+  void _syncRetryTimer(bool hasPending) {
+    if (!hasPending) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      return;
+    }
+    _retryTimer ??= Timer.periodic(retryInterval, (_) => retryPending());
   }
 
   Future<void> _removePending(String id) async {
@@ -491,3 +514,32 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
     _emit(current.copyWith(clearError: true, clearNotice: true));
   }
 }
+
+/// What the shell needs to show outside the "Recorrido" tab: a badge and the
+/// sync status in the top bar.
+@immutable
+class LogisticsAttention {
+  const LogisticsAttention({
+    this.pendingSync = 0,
+    this.needsReceipt = false,
+    this.syncFailing = false,
+  });
+
+  final int pendingSync;
+  final bool needsReceipt;
+  final bool syncFailing;
+
+  bool get hasTask => pendingSync > 0 || needsReceipt;
+}
+
+final logisticsAttentionProvider = Provider.autoDispose<LogisticsAttention>((
+  ref,
+) {
+  final state = ref.watch(logisticsRouteViewModelProvider).asData?.value;
+  if (state == null) return const LogisticsAttention();
+  return LogisticsAttention(
+    pendingSync: state.pending.length,
+    needsReceipt: state.route?.status == RouteStatus.assigned,
+    syncFailing: state.syncFailing,
+  );
+});

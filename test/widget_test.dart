@@ -13,6 +13,7 @@ import 'package:y4pido_repartidor/features/deliveries/domain/entities/delivery_u
 import 'package:y4pido_repartidor/features/deliveries/presentation/viewmodels/courier_dashboard_viewmodel.dart';
 import 'package:y4pido_repartidor/features/notifications/domain/entities/app_notification.dart';
 import 'package:y4pido_repartidor/features/notifications/presentation/viewmodels/notification_center_viewmodel.dart';
+import 'helpers/logistics_overrides.dart';
 
 class _FakeDeviceLocationService implements DeviceLocationService {
   const _FakeDeviceLocationService();
@@ -38,6 +39,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...noLogisticsRouteOverrides(),
           authRepositoryProvider.overrideWithValue(
             const FakeAuthRepository(artificialDelay: Duration.zero),
           ),

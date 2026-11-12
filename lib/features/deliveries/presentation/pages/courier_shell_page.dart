@@ -21,6 +21,8 @@ import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../auth/presentation/widgets/account_links.dart';
 import '../../../notifications/domain/entities/app_notification.dart';
 import '../../../logistics/presentation/pages/route_section.dart';
+import '../../../logistics/presentation/viewmodels/logistics_route_viewmodel.dart';
+import '../../../logistics/presentation/widgets/pending_sync_sheet.dart';
 import '../../../notifications/presentation/viewmodels/notification_center_viewmodel.dart';
 import '../../domain/entities/courier_dashboard_snapshot.dart';
 import '../../domain/entities/delivery_location.dart';
@@ -116,11 +118,18 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
     final dashboard = ref.watch(courierDashboardViewModelProvider);
     final dashboardState = dashboard.valueOrNull;
     final user = ref.watch(authViewModelProvider.select((value) => value.user));
+    // Watched here so the badge, the sync status and the automatic resend of
+    // saved deliveries keep working while another tab is open.
+    final attention = AppEnv.logisticsEnabled
+        ? ref.watch(logisticsAttentionProvider)
+        : const LogisticsAttention();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('El Ponce driver'),
         actions: [
+          if (attention.pendingSync > 0)
+            _SyncStatusButton(attention: attention),
           // Notifications live in the bell; "Cerrar sesión" moved to Cuenta,
           // where it asks for confirmation.
           _NotificationsPreviewButton(onViewAll: _openAllNotifications),
@@ -188,12 +197,36 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
         destinations: [
           for (final section in _visibleSections)
             NavigationDestination(
-              icon: Icon(section.icon),
-              selectedIcon: Icon(section.selectedIcon),
+              icon: _sectionIcon(section, section.icon, attention),
+              selectedIcon: _sectionIcon(
+                section,
+                section.selectedIcon,
+                attention,
+              ),
               label: section.label,
+              tooltip: section == _CourierSection.route && attention.hasTask
+                  ? attention.pendingSync > 0
+                        ? 'Recorrido: ${attention.pendingSync} sin enviar'
+                        : 'Recorrido: confirmá la recepción'
+                  : null,
             ),
         ],
       ),
+    );
+  }
+
+  Widget _sectionIcon(
+    _CourierSection section,
+    IconData icon,
+    LogisticsAttention attention,
+  ) {
+    if (section != _CourierSection.route || !attention.hasTask) {
+      return Icon(icon);
+    }
+    return Badge(
+      key: const ValueKey('route_tab_badge'),
+      label: Text(attention.pendingSync > 0 ? '${attention.pendingSync}' : '!'),
+      child: Icon(icon),
     );
   }
 
@@ -3027,4 +3060,34 @@ String _formatMoney(num amount, String currency) {
     return CurrencyFormatter.formatGuarani(amount);
   }
   return '${currency.toUpperCase()} ${amount.toStringAsFixed(2)}';
+}
+
+/// Top bar status of deliveries saved on the phone: how many are waiting and
+/// whether there is signal. Opens the list with a manual retry.
+class _SyncStatusButton extends StatelessWidget {
+  const _SyncStatusButton({required this.attention});
+
+  final LogisticsAttention attention;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = attention.pendingSync;
+    final label = attention.syncFailing ? 'Sin conexión' : 'Enviando';
+    return Semantics(
+      liveRegion: true,
+      label:
+          '$label. $count ${count == 1 ? 'entrega guardada' : 'entregas guardadas'} sin enviar',
+      excludeSemantics: true,
+      child: TextButton.icon(
+        key: const ValueKey('sync_status_button'),
+        onPressed: () => showPendingSyncSheet(context),
+        icon: Icon(
+          attention.syncFailing
+              ? Icons.cloud_off_outlined
+              : Icons.cloud_upload_outlined,
+        ),
+        label: Text('$count'),
+      ),
+    );
+  }
 }

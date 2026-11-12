@@ -7,6 +7,9 @@ class FakeLogisticsRepository implements LogisticsRepository {
   FakeLogisticsRepository({LogisticsRoute? route})
     : _route = route ?? sampleRoute();
 
+  /// A courier with no route assigned.
+  FakeLogisticsRepository.empty() : _route = null;
+
   LogisticsRoute? _route;
   RouteSettlement? _settlement;
   final Set<String> _operationIds = <String>{};
