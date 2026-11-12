@@ -7,6 +7,7 @@ import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/entities/logistics_models.dart';
 import '../viewmodels/logistics_route_viewmodel.dart';
+import '../widgets/logistics_ui.dart';
 import '../widgets/logistics_widgets.dart';
 
 /// One stop: where to go and, for each guide, delivered or not.
@@ -74,9 +75,17 @@ class StopDetailPage extends ConsumerWidget {
           ),
           if (current.locality != null)
             Text(current.locality!, style: theme.textTheme.bodySmall),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '${current.shipments.length} ${current.shipments.length == 1 ? 'guía' : 'guías'} · '
+            '${current.amountToCollect > 0 ? 'cobrar ${formatGs(current.shipments.where((shipment) => shipment.status.isPending).fold(0, (sum, shipment) => sum + shipment.amountStillOwed))} pendiente de ${formatGs(current.amountToCollect)}' : 'sin cobro'}',
+            key: const ValueKey('stop_summary'),
+            style: theme.textTheme.labelLarge,
+          ),
           const SizedBox(height: AppSpacing.md),
           FilledButton.icon(
             key: const ValueKey('open_maps_button'),
+            style: fieldButtonStyle,
             icon: const Icon(Icons.navigation_outlined),
             label: Text(
               current.hasCoordinates
@@ -188,6 +197,7 @@ class _ShipmentCard extends ConsumerWidget {
                   Expanded(
                     child: OutlinedButton(
                       key: ValueKey('fail_button_${shipment.id}'),
+                      style: fieldOutlinedStyle,
                       onPressed: () async {
                         final input = await showFailureDialog(
                           context,
@@ -208,6 +218,7 @@ class _ShipmentCard extends ConsumerWidget {
                   Expanded(
                     child: FilledButton(
                       key: ValueKey('deliver_button_${shipment.id}'),
+                      style: fieldButtonStyle,
                       onPressed: () async {
                         final input = await showDeliveryDialog(
                           context,

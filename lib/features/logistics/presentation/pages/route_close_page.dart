@@ -4,10 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/ui/app_tokens.dart';
 import '../../domain/entities/logistics_models.dart';
 import '../viewmodels/logistics_route_viewmodel.dart';
+import '../widgets/logistics_ui.dart';
 import '../widgets/logistics_widgets.dart';
+import 'route_section.dart';
+import 'stop_detail_page.dart';
 
-/// End of the day: what goes back to the carrier and how much cash to hand
-/// over. Closing freezes the settlement.
+/// End of the day: how much cash to hand over, what goes back to the carrier
+/// and which guides explain any difference. Closing freezes the settlement.
 class RouteClosePage extends ConsumerStatefulWidget {
   const RouteClosePage({super.key});
 
@@ -26,6 +29,78 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
     );
   }
 
+  /// Why the route cannot be closed now, or null.
+  String? _blockedReason(RouteState state, LogisticsRoute route) {
+    final pending = state.pending.length;
+    if (pending > 0) {
+      return 'No podés cerrar porque hay $pending ${pending == 1 ? 'operación' : 'operaciones'} sin sincronizar.';
+    }
+    if (route.status == RouteStatus.assigned) {
+      return 'Primero confirmá la recepción de los paquetes.';
+    }
+    if (state.isBusy) return 'Esperá a que termine la operación en curso.';
+    return null;
+  }
+
+  Future<void> _confirmClose(
+    RouteSettlement settlement,
+    LogisticsRoute route,
+  ) async {
+    final pendingGuides = route.pendingCount;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.lock_outline),
+        title: const Text('¿Cerrar el recorrido?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '• Rendís ${formatGs(settlement.collectedAmount)} en efectivo.',
+            ),
+            if (settlement.differenceAmount != 0)
+              Text(
+                '• Queda una diferencia de ${formatGs(settlement.differenceAmount)} con lo entregado.',
+              ),
+            Text(
+              pendingGuides > 0
+                  ? '• $pendingGuides ${pendingGuides == 1 ? 'guía sin resultado pasa' : 'guías sin resultado pasan'} a devolver.'
+                  : '• Todas las guías tienen resultado.',
+            ),
+            // The preview already counts unattempted guides as returns.
+            Text(
+              '• Devolvés ${settlement.returnPendingCount} ${settlement.returnPendingCount == 1 ? 'guía' : 'guías'} a ${route.carrierName}.',
+            ),
+            const Text('• La rendición queda fija y no se puede deshacer.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const ValueKey('close_route_confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Cerrar y rendir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(logisticsRouteViewModelProvider.notifier).closeRoute();
+  }
+
+  RouteStop? _stopOf(LogisticsRoute route, int shipmentId) {
+    for (final stop in route.stops) {
+      if (stop.shipments.any((shipment) => shipment.id == shipmentId)) {
+        return stop;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(logisticsRouteViewModelProvider).asData?.value;
@@ -34,144 +109,181 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
     final theme = Theme.of(context);
     final closed = route?.status == RouteStatus.closed;
 
+    if (state == null || route == null || settlement == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(closed ? 'Rendición' : 'Cerrar recorrido')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final differences = collectionDifferences(route);
+    final differenceToneValue = differenceTone(settlement.differenceAmount);
+    final blocked = closed ? null : _blockedReason(state, route);
+
     return Scaffold(
       appBar: AppBar(title: Text(closed ? 'Rendición' : 'Cerrar recorrido')),
-      body: route == null || settlement == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: AppInsets.listPage,
-              children: [
-                if (state!.pending.isNotEmpty) ...[
-                  LogisticsBanner(
-                    icon: Icons.cloud_upload_outlined,
-                    isWarning: true,
-                    message:
-                        'Hay ${state.pending.length} entregas sin enviar. Conseguí señal antes de cerrar.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Wrap(
-                      spacing: AppSpacing.xl,
-                      runSpacing: AppSpacing.md,
-                      children: [
-                        LogisticsMetric(
-                          label: 'Efectivo a rendir',
-                          value: formatGs(settlement.collectedAmount),
-                        ),
-                        LogisticsMetric(
-                          label: 'Esperado por entregas',
-                          value: formatGs(settlement.expectedAmount),
-                        ),
-                        LogisticsMetric(
-                          label: 'Diferencia',
-                          value: formatGs(settlement.differenceAmount),
-                        ),
-                        LogisticsMetric(
-                          label: 'Entregadas',
-                          value: '${settlement.deliveredCount}',
-                        ),
-                        LogisticsMetric(
-                          label: 'A devolver',
-                          value: '${settlement.returnPendingCount}',
-                        ),
-                        LogisticsMetric(
-                          label: 'Faltantes',
-                          value: '${settlement.missingCount}',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (settlement.differenceAmount != 0) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'El efectivo no coincide con lo entregado. Revisá cobros parciales o pendientes antes de cerrar.',
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  closed ? 'Paquetes a devolver' : 'Volverían a la empresa',
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (settlement.toReturn.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                    child: Text('Nada para devolver.'),
-                  ),
-                for (final line in settlement.toReturn)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.keyboard_return),
-                    title: Text('Guía ${line.trackingNumber}'),
-                    subtitle: Text(
-                      [
-                        if (line.senderName != null) line.senderName!,
-                        '${line.packages} bultos',
-                        if (line.reason != null) state.reasonLabel(line.reason),
-                        if (line.reason == null) 'sin intento',
-                      ].join(' · '),
-                    ),
-                  ),
-                if (settlement.missing.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Text('Faltantes', style: theme.textTheme.titleSmall),
-                  for (final line in settlement.missing)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.report_outlined),
-                      title: Text('Guía ${line.trackingNumber}'),
-                      subtitle: Text(line.senderName ?? ''),
-                    ),
-                ],
-              ],
+      body: ListView(
+        padding: AppInsets.listPage,
+        children: [
+          ActionRequiredCard(
+            tone: closed
+                ? LogisticsTone.closed
+                : settlement.differenceAmount == 0
+                ? LogisticsTone.success
+                : differenceToneValue,
+            title: closed
+                ? 'Recorrido cerrado: rendí ${formatGs(settlement.collectedAmount)}.'
+                : settlement.differenceAmount == 0
+                ? 'Lo cobrado coincide con lo entregado.'
+                : 'Hay una diferencia de ${formatGs(settlement.differenceAmount)}.',
+            detail: settlement.differenceAmount == 0
+                ? null
+                : 'Revisá las guías de abajo: cobros parciales, de más o entregas sin cobro.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: AppSpacing.sm,
+            crossAxisSpacing: AppSpacing.sm,
+            childAspectRatio: 1.9,
+            children: [
+              MetricTile(
+                label: 'Efectivo a rendir',
+                value: formatGs(settlement.collectedAmount),
+                tone: LogisticsTone.neutral,
+                icon: Icons.payments_outlined,
+              ),
+              MetricTile(
+                label: 'Esperado por entregas',
+                value: formatGs(settlement.expectedAmount),
+                tone: LogisticsTone.neutral,
+                icon: Icons.receipt_long_outlined,
+              ),
+              MetricTile(
+                label: 'Diferencia',
+                value: formatGs(settlement.differenceAmount),
+                tone: differenceToneValue,
+                icon: toneIcon(differenceToneValue),
+                hint: settlement.differenceAmount == 0
+                    ? 'Conciliado'
+                    : settlement.differenceAmount < 0
+                    ? 'Falta efectivo'
+                    : 'Cobrado de más',
+              ),
+              MetricTile(
+                label: 'Entregadas',
+                value: '${settlement.deliveredCount}',
+                tone: LogisticsTone.success,
+                icon: Icons.check_circle_outline,
+              ),
+              MetricTile(
+                label: 'A devolver',
+                value: '${settlement.returnPendingCount}',
+                tone: LogisticsTone.warning,
+                icon: Icons.keyboard_return,
+              ),
+              MetricTile(
+                label: 'Faltantes',
+                value: '${settlement.missingCount}',
+                tone: LogisticsTone.danger,
+                icon: Icons.report_outlined,
+              ),
+            ],
+          ),
+          if (differences.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Guías con diferencia de cobro',
+              style: theme.textTheme.titleSmall,
             ),
-      bottomNavigationBar: route == null || closed
+            for (final shipment in differences)
+              ListTile(
+                key: ValueKey('difference_${shipment.id}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  toneIcon(
+                    differenceTone(
+                      shipment.collectedAmount - shipment.amountToCollect,
+                    ),
+                  ),
+                ),
+                title: Text('Guía ${shipment.trackingNumber}'),
+                subtitle: Text(
+                  'Cobrado ${formatGs(shipment.collectedAmount)} de ${formatGs(shipment.amountToCollect)}',
+                ),
+                trailing: closed ? null : const Icon(Icons.chevron_right),
+                onTap: closed
+                    ? null
+                    : () {
+                        final stop = _stopOf(route, shipment.id);
+                        if (stop == null) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => StopDetailPage(stopId: stop.id),
+                          ),
+                        );
+                      },
+              ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            closed ? 'Paquetes a devolver' : 'Volverían a la empresa',
+            style: theme.textTheme.titleSmall,
+          ),
+          if (settlement.toReturn.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Text('Nada para devolver.'),
+            ),
+          for (final line in settlement.toReturn)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.keyboard_return),
+              title: Text('Guía ${line.trackingNumber}'),
+              subtitle: Text(
+                [
+                  if (line.senderName != null) line.senderName!,
+                  '${line.packages} bultos',
+                  line.reason != null
+                      ? state.reasonLabel(line.reason)
+                      : 'sin intento',
+                ].join(' · '),
+              ),
+            ),
+          if (settlement.missing.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text('Faltantes', style: theme.textTheme.titleSmall),
+            for (final line in settlement.missing)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.report_outlined),
+                title: Text('Guía ${line.trackingNumber}'),
+                subtitle: Text(line.senderName ?? ''),
+              ),
+          ],
+        ],
+      ),
+      bottomNavigationBar: closed
           ? null
           : SafeArea(
               child: Padding(
                 padding: AppInsets.bottomBarSafeArea,
-                child: FilledButton(
-                  key: const ValueKey('close_route_button'),
-                  onPressed:
-                      state!.isBusy ||
-                          state.pending.isNotEmpty ||
-                          route.status != RouteStatus.inProgress
-                      ? null
-                      : () async {
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (context) => AlertDialog(
-                              title: const Text('¿Cerrar el recorrido?'),
-                              content: Text(
-                                'Lo no entregado (${settlement?.returnPendingCount ?? 0}) pasa a devolver '
-                                'y la rendición queda fija. No se puede deshacer.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.of(context).pop(false),
-                                  child: const Text('Cancelar'),
-                                ),
-                                FilledButton(
-                                  key: const ValueKey('close_route_confirm'),
-                                  onPressed: () =>
-                                      Navigator.of(context).pop(true),
-                                  child: const Text('Cerrar'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirmed != true) return;
-                          await ref
-                              .read(logisticsRouteViewModelProvider.notifier)
-                              .closeRoute();
-                        },
-                  child: const Text('Cerrar recorrido'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      key: const ValueKey('close_route_button'),
+                      style: fieldButtonStyle,
+                      onPressed: blocked != null
+                          ? null
+                          : () => _confirmClose(settlement, route),
+                      child: const Text('Cerrar recorrido'),
+                    ),
+                    if (blocked != null) BlockedReason(blocked),
+                  ],
                 ),
               ),
             ),

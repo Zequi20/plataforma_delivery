@@ -5,7 +5,9 @@ import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../domain/entities/logistics_models.dart';
 import '../viewmodels/logistics_route_viewmodel.dart';
+import '../widgets/logistics_ui.dart';
 import '../widgets/logistics_widgets.dart';
+import '../widgets/pending_sync_sheet.dart';
 import 'receipt_page.dart';
 import 'route_close_page.dart';
 import 'stop_detail_page.dart';
@@ -18,6 +20,25 @@ enum _StopFilter {
   const _StopFilter(this.label);
 
   final String label;
+}
+
+/// Delivered guides whose cash does not match what had to be collected.
+List<LogisticsShipment> collectionDifferences(LogisticsRoute route) => route
+    .shipments
+    .where(
+      (shipment) =>
+          shipment.status == ShipmentStatus.delivered &&
+          shipment.collectedAmount != shipment.amountToCollect,
+    )
+    .toList(growable: false);
+
+RouteStop? nextPendingStop(LogisticsRoute route) {
+  for (final stop in route.stops) {
+    if (stop.shipments.any((shipment) => shipment.status.isAttemptable)) {
+      return stop;
+    }
+  }
+  return null;
 }
 
 /// "Recorrido" tab: the courier's carrier route (Fixy sheets).
@@ -142,16 +163,108 @@ class _RouteBody extends ConsumerWidget {
     );
   }
 
+  void _push(BuildContext context, Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  /// The one thing the courier should do now.
+  Widget _primaryAction(BuildContext context) {
+    if (route.status == RouteStatus.assigned) {
+      return ActionRequiredCard(
+        key: const ValueKey('receipt_banner'),
+        tone: LogisticsTone.info,
+        icon: Icons.inventory_2_outlined,
+        title: 'Confirmá la recepción antes de salir.',
+        detail:
+            '${route.shipments.length} guías · ${route.packagesCount} bultos de ${route.carrierName}.',
+        actionLabel: 'Confirmar recepción',
+        onAction: () => _push(context, const ReceiptPage()),
+      );
+    }
+    if (state.pending.isNotEmpty) {
+      final count = state.pending.length;
+      return ActionRequiredCard(
+        key: const ValueKey('pending_sync_banner'),
+        tone: LogisticsTone.sync,
+        title:
+            'Tenés $count ${count == 1 ? 'entrega guardada' : 'entregas guardadas'} sin enviar.',
+        detail: state.syncFailing
+            ? 'Sin conexión ahora. Guardado en el dispositivo · Se enviará automáticamente. Podés seguir trabajando.'
+            : 'Guardado en el dispositivo · Se enviará automáticamente.',
+        actionLabel: 'Ver y reintentar',
+        onAction: () => showPendingSyncSheet(context),
+      );
+    }
+    if (route.status == RouteStatus.inProgress) {
+      final next = nextPendingStop(route);
+      if (next != null) {
+        final pendingHere = next.shipments
+            .where((shipment) => shipment.status.isAttemptable)
+            .toList();
+        final toCollect = pendingHere.fold(
+          0,
+          (sum, shipment) => sum + shipment.amountStillOwed,
+        );
+        return ActionRequiredCard(
+          key: const ValueKey('next_stop_card'),
+          tone: LogisticsTone.progress,
+          icon: Icons.place_outlined,
+          title:
+              'Próxima parada ${next.sequence}: ${next.addressText ?? 'sin dirección'}',
+          detail:
+              '${pendingHere.length} ${pendingHere.length == 1 ? 'guía' : 'guías'}'
+              '${toCollect > 0 ? ' · cobrar ${formatGs(toCollect)}' : ' · sin cobro'}',
+          actionLabel: 'Ir a la parada',
+          onAction: () => _push(context, StopDetailPage(stopId: next.id)),
+        );
+      }
+      return ActionRequiredCard(
+        key: const ValueKey('close_route_card'),
+        tone: LogisticsTone.success,
+        title: 'Terminaste las paradas.',
+        detail:
+            'Cerrá el recorrido y rendí ${formatGs(route.collectedAmount)} en efectivo.',
+        actionLabel: 'Cerrar y rendir',
+        onAction: () => _push(context, const RouteClosePage()),
+      );
+    }
+    return ActionRequiredCard(
+      tone: LogisticsTone.closed,
+      title: 'Recorrido cerrado.',
+      detail:
+          'Rendí ${formatGs(route.collectedAmount)} y devolvé ${route.failedCount} ${route.failedCount == 1 ? 'paquete' : 'paquetes'} a ${route.carrierName}.',
+      actionLabel: 'Ver rendición',
+      onAction: () => _push(context, const RouteClosePage()),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final viewModel = ref.read(logisticsRouteViewModelProvider.notifier);
     final stops = route.stops.where(_matches).toList();
+    final done = route.shipments.length - route.pendingCount;
+    final differences = collectionDifferences(route);
+    final difference = route.collectedAmount - route.deliveredExpectedAmount;
 
     return ListView(
       key: const ValueKey('route_section_list'),
       padding: AppInsets.listPage,
       children: [
+        _primaryAction(context),
+        if (differences.isNotEmpty && route.status != RouteStatus.closed) ...[
+          const SizedBox(height: AppSpacing.sm),
+          ActionRequiredCard(
+            key: const ValueKey('difference_card'),
+            tone: differenceTone(difference),
+            title:
+                'Hay ${differences.length} ${differences.length == 1 ? 'cobro' : 'cobros'} con diferencia para revisar.',
+            detail:
+                'Cobrado ${formatGs(route.collectedAmount)} de ${formatGs(route.deliveredExpectedAmount)} entregados.',
+            actionLabel: 'Revisar',
+            onAction: () => _push(context, const RouteClosePage()),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -169,26 +282,73 @@ class _RouteBody extends ConsumerWidget {
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.xl,
-                  runSpacing: AppSpacing.md,
+                StageStepper(
+                  stages: [
+                    Stage(
+                      'Recibir carga',
+                      route.status == RouteStatus.assigned
+                          ? StageState.current
+                          : StageState.done,
+                    ),
+                    Stage('Entregar y cobrar', switch (route.status) {
+                      RouteStatus.assigned => StageState.blocked,
+                      RouteStatus.inProgress =>
+                        route.pendingCount > 0
+                            ? StageState.current
+                            : StageState.done,
+                      RouteStatus.closed => StageState.done,
+                    }, hint: '$done/${route.shipments.length}'),
+                    Stage('Cerrar y rendir', switch (route.status) {
+                      RouteStatus.closed => StageState.done,
+                      RouteStatus.inProgress =>
+                        route.pendingCount == 0
+                            ? StageState.current
+                            : StageState.pending,
+                      RouteStatus.assigned => StageState.blocked,
+                    }),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                RouteProgress(done: done, total: route.shipments.length),
+                const SizedBox(height: AppSpacing.md),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: AppSpacing.sm,
+                  crossAxisSpacing: AppSpacing.sm,
+                  childAspectRatio: 2.1,
                   children: [
-                    LogisticsMetric(
+                    MetricTile(
                       label: 'Pendientes',
                       value: '${route.pendingCount}',
+                      tone: LogisticsTone.info,
+                      icon: Icons.local_shipping_outlined,
+                      onTap: () => onFilter(_StopFilter.pending),
                     ),
-                    LogisticsMetric(
+                    MetricTile(
                       label: 'Entregadas',
                       value: '${route.deliveredCount}',
+                      tone: LogisticsTone.success,
+                      icon: Icons.check_circle_outline,
+                      onTap: () => onFilter(_StopFilter.done),
                     ),
-                    LogisticsMetric(
+                    MetricTile(
                       label: 'No entregadas',
                       value: '${route.failedCount}',
+                      tone: LogisticsTone.danger,
+                      icon: Icons.error_outline,
+                      onTap: () => onFilter(_StopFilter.done),
                     ),
-                    LogisticsMetric(
-                      label: 'Cobrado / a rendir',
-                      value:
-                          '${formatGs(route.collectedAmount)} / ${formatGs(route.deliveredExpectedAmount)}',
+                    MetricTile(
+                      label: 'Cobrado',
+                      value: formatGs(route.collectedAmount),
+                      tone: differences.isEmpty
+                          ? LogisticsTone.neutral
+                          : differenceTone(difference),
+                      icon: Icons.payments_outlined,
+                      hint:
+                          'de ${formatGs(route.deliveredExpectedAmount)} entregados',
                     ),
                   ],
                 ),
@@ -197,43 +357,6 @@ class _RouteBody extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (state.pending.isNotEmpty) ...[
-          LogisticsBanner(
-            key: const ValueKey('pending_sync_banner'),
-            icon: Icons.cloud_upload_outlined,
-            isWarning: true,
-            message:
-                '${state.pending.length} ${state.pending.length == 1 ? 'entrega' : 'entregas'} sin enviar. '
-                'Se envían solas al recuperar señal.',
-            actionLabel: 'Reintentar',
-            onAction: viewModel.retryPending,
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        if (route.status == RouteStatus.assigned) ...[
-          LogisticsBanner(
-            key: const ValueKey('receipt_banner'),
-            icon: Icons.inventory_outlined,
-            message:
-                'Antes de salir, confirmá los ${route.shipments.length} paquetes que recibiste.',
-            actionLabel: 'Confirmar',
-            onAction: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const ReceiptPage()),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        if (route.status == RouteStatus.closed) ...[
-          LogisticsBanner(
-            icon: Icons.lock_outline,
-            message: 'Recorrido cerrado. Revisá la rendición.',
-            actionLabel: 'Ver',
-            onAction: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const RouteClosePage()),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
         TextField(
           controller: search,
           decoration: const InputDecoration(
@@ -256,24 +379,29 @@ class _RouteBody extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         if (stops.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-            child: Center(child: Text('No hay paradas con este filtro.')),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+            child: Center(
+              child: Text(
+                filter == _StopFilter.pending && route.pendingCount == 0
+                    ? 'No quedan paradas pendientes.'
+                    : 'No hay paradas con este filtro.',
+              ),
+            ),
           )
         else
           for (final stop in stops) ...[
-            _StopCard(route: route, stop: stop),
+            _StopCard(stop: stop),
             const SizedBox(height: AppSpacing.sm),
           ],
         if (route.status == RouteStatus.inProgress) ...[
           const SizedBox(height: AppSpacing.lg),
           OutlinedButton.icon(
             key: const ValueKey('open_close_route_button'),
+            style: fieldOutlinedStyle,
             icon: const Icon(Icons.assignment_turned_in_outlined),
             label: const Text('Terminar el día y cerrar recorrido'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const RouteClosePage()),
-            ),
+            onPressed: () => _push(context, const RouteClosePage()),
           ),
         ],
       ],
@@ -282,9 +410,8 @@ class _RouteBody extends ConsumerWidget {
 }
 
 class _StopCard extends StatelessWidget {
-  const _StopCard({required this.route, required this.stop});
+  const _StopCard({required this.stop});
 
-  final LogisticsRoute route;
   final RouteStop stop;
 
   @override
@@ -298,6 +425,7 @@ class _StopCard extends StatelessWidget {
       key: ValueKey('stop_card_${stop.id}'),
       margin: EdgeInsets.zero,
       child: ListTile(
+        minVerticalPadding: AppSpacing.md,
         leading: CircleAvatar(child: Text('${stop.sequence}')),
         title: Text(
           stop.addressText ?? 'Sin dirección',
@@ -307,7 +435,11 @@ class _StopCard extends StatelessWidget {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(names, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              '${stop.shipments.length} ${stop.shipments.length == 1 ? 'guía' : 'guías'} · $names',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.xs,
@@ -369,7 +501,11 @@ class _Message extends StatelessWidget {
             Text(detail, textAlign: TextAlign.center),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: AppSpacing.md),
-              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+              FilledButton(
+                style: fieldButtonStyle,
+                onPressed: onAction,
+                child: Text(actionLabel!),
+              ),
             ],
           ],
         ),

@@ -31,6 +31,21 @@ class _RecordingMaps implements ExternalMapLauncher, ExternalMapSearchLauncher {
   }
 }
 
+/// The route header (action card, stages, metrics) pushes the stops below the
+/// test viewport, so scroll to a card before tapping it.
+Future<void> _tapStop(WidgetTester tester, int id) async {
+  final card = find.byKey(ValueKey('stop_card_$id'));
+  await tester.scrollUntilVisible(
+    card,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.ensureVisible(card);
+  await tester.pumpAndSettle();
+  await tester.tap(card);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('receives the packages, navigates and delivers with cash', (
     tester,
@@ -58,7 +73,8 @@ void main() {
     expect(find.text('Fixy Logística · planilla 16523'), findsOneWidget);
     expect(find.byKey(const ValueKey('receipt_banner')), findsOneWidget);
 
-    await tester.tap(find.text('Confirmar'));
+    expect(find.text('Confirmar recepción'), findsOneWidget);
+    await tester.tap(find.text('Confirmar recepción'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('receipt_4')));
     await tester.pumpAndSettle();
@@ -72,8 +88,7 @@ void main() {
     expect(find.byKey(const ValueKey('receipt_banner')), findsNothing);
 
     // A stop with only a plus code opens a Maps search.
-    await tester.tap(find.byKey(const ValueKey('stop_card_2')));
-    await tester.pumpAndSettle();
+    await _tapStop(tester, 2);
     await tester.tap(find.byKey(const ValueKey('open_maps_button')));
     await tester.pumpAndSettle();
     expect(maps.calls, ['search:GFFQ+VMF, Coronel Oviedo, Paraguay']);
@@ -81,8 +96,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // A stop with coordinates opens directions, then the delivery is recorded.
-    await tester.tap(find.byKey(const ValueKey('stop_card_1')));
-    await tester.pumpAndSettle();
+    await _tapStop(tester, 1);
     await tester.tap(find.byKey(const ValueKey('open_maps_button')));
     await tester.pumpAndSettle();
     expect(maps.calls.last, 'directions:-25.468357,-56.46847');
@@ -122,8 +136,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('stop_card_3')));
-    await tester.pumpAndSettle();
+    await _tapStop(tester, 3);
     await tester.tap(find.byKey(const ValueKey('fail_button_3')));
     await tester.pumpAndSettle();
 
@@ -146,5 +159,65 @@ void main() {
     expect(saved.status, ShipmentStatus.failed);
     expect(saved.lastAttempt!.reason, 'OTHER');
     expect(saved.lastAttempt!.note, 'Portón cerrado, perro suelto');
+  });
+
+  testWidgets('keeps an offline delivery on the phone and resends it', (
+    tester,
+  ) async {
+    final repository = FakeLogisticsRepository(
+      route: FakeLogisticsRepository.sampleRoute(
+        status: RouteStatus.inProgress,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(
+            const FakeAuthRepository(artificialDelay: Duration.zero),
+          ),
+          logisticsRepositoryProvider.overrideWithValue(repository),
+          pendingAttemptStoreProvider.overrideWithValue(
+            InMemoryPendingAttemptStore(),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: RouteSection())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('next_stop_card')), findsOneWidget);
+
+    repository.offline = true;
+    await _tapStop(tester, 1);
+    await tester.tap(find.byKey(const ValueKey('deliver_button_1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('delivery_confirm_button')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('pending_sync_banner')),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const ValueKey('pending_sync_banner')), findsOneWidget);
+    expect(
+      repository.route!.shipmentById(1)!.status,
+      isNot(ShipmentStatus.delivered),
+    );
+
+    await tester.tap(find.text('Ver y reintentar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Guardado en el dispositivo'), findsWidgets);
+    expect(find.byKey(const ValueKey('retry_pending_button')), findsOneWidget);
+
+    repository.offline = false;
+    await tester.tap(find.byKey(const ValueKey('retry_pending_button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Todo enviado. No hay operaciones pendientes.'),
+      findsOneWidget,
+    );
+    expect(repository.route!.shipmentById(1)!.status, ShipmentStatus.delivered);
   });
 }
