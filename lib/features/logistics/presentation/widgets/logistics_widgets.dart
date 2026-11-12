@@ -4,6 +4,7 @@ import '../../../../core/ui/app_tokens.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_pill.dart';
 import '../../domain/entities/logistics_models.dart';
+import 'logistics_ui.dart';
 
 String formatGs(int amount) => CurrencyFormatter.formatGuarani(amount);
 
@@ -14,36 +15,17 @@ class ShipmentStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (background, foreground) = switch (shipment.status) {
-      ShipmentStatus.delivered => (
-        scheme.tertiaryContainer,
-        scheme.onTertiaryContainer,
-      ),
-      ShipmentStatus.failed ||
-      ShipmentStatus.missing ||
-      ShipmentStatus.returnPending => (
-        scheme.errorContainer,
-        scheme.onErrorContainer,
-      ),
-      ShipmentStatus.received => (
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-      ),
-      ShipmentStatus.pendingReceipt => (
-        scheme.surfaceContainerHighest,
-        scheme.onSurfaceVariant,
-      ),
-    };
+    final (tone, icon) = shipment.pendingSync
+        ? (LogisticsTone.sync, Icons.cloud_upload_outlined)
+        : shipmentStatusVisual(shipment.status);
+    final (background, foreground) = toneColors(context, tone);
     return AppPill(
       color: background,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (shipment.pendingSync) ...[
-            Icon(Icons.cloud_upload_outlined, size: 14, color: foreground),
-            const SizedBox(width: AppSpacing.xs),
-          ],
+          Icon(icon, size: 14, color: foreground),
+          const SizedBox(width: AppSpacing.xs),
           Text(
             shipment.pendingSync
                 ? '${shipment.status.label} · sin enviar'
@@ -297,18 +279,28 @@ class _FailureDialogState extends State<_FailureDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final reason in widget.reasons)
-              ListTile(
-                key: ValueKey('failure_reason_${reason.code}'),
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  _reason?.code == reason.code
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Text(reason.label),
-                onTap: () => setState(() => _reason = reason),
+            RadioGroup<String>(
+              groupValue: _reason?.code,
+              onChanged: (code) => setState(() {
+                _reason = widget.reasons.firstWhere(
+                  (reason) => reason.code == code,
+                );
+              }),
+              child: Column(
+                children: [
+                  for (final reason in widget.reasons)
+                    RadioListTile<String>(
+                      key: ValueKey('failure_reason_${reason.code}'),
+                      contentPadding: EdgeInsets.zero,
+                      value: reason.code,
+                      title: Text(reason.label),
+                      subtitle: reason.requiresNote
+                          ? const Text('Requiere una nota')
+                          : null,
+                    ),
+                ],
               ),
+            ),
             TextField(
               key: const ValueKey('failure_note_field'),
               controller: _note,
