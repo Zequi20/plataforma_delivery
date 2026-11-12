@@ -57,11 +57,11 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '• Rendís ${formatGs(settlement.collectedAmount)} en efectivo.',
+              '• Entregás ${formatGs(settlement.collectedAmount)} en efectivo.',
             ),
             if (settlement.differenceAmount != 0)
               Text(
-                '• Queda una diferencia de ${formatGs(settlement.differenceAmount)} con lo entregado.',
+                '• ${describeMoneyDifference(settlement.differenceAmount)} respecto de lo que corresponde por lo entregado.',
               ),
             Text(
               pendingGuides > 0
@@ -72,7 +72,9 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
             Text(
               '• Devolvés ${settlement.returnPendingCount} ${settlement.returnPendingCount == 1 ? 'guía' : 'guías'} a ${route.carrierName}.',
             ),
-            const Text('• La rendición queda fija y no se puede deshacer.'),
+            const Text(
+              '• La rendición final queda guardada y no se puede deshacer.',
+            ),
           ],
         ),
         actions: [
@@ -132,13 +134,13 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
                 ? LogisticsTone.success
                 : differenceToneValue,
             title: closed
-                ? 'Recorrido cerrado: rendí ${formatGs(settlement.collectedAmount)}.'
+                ? 'Recorrido cerrado: entregá ${formatGs(settlement.collectedAmount)} en efectivo.'
                 : settlement.differenceAmount == 0
-                ? 'Lo cobrado coincide con lo entregado.'
-                : 'Hay una diferencia de ${formatGs(settlement.differenceAmount)}.',
+                ? 'Lo cobrado coincide con lo que corresponde por lo entregado.'
+                : '${describeMoneyDifference(settlement.differenceAmount)} respecto de lo entregado.',
             detail: settlement.differenceAmount == 0
                 ? null
-                : 'Revisá las guías de abajo: cobros parciales, de más o entregas sin cobro.',
+                : 'Revisá las guías de abajo: se cobraron por otro monto.',
           ),
           const SizedBox(height: AppSpacing.md),
           GridView.count(
@@ -150,27 +152,22 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
             childAspectRatio: 1.9,
             children: [
               MetricTile(
-                label: 'Efectivo a rendir',
+                label: 'Efectivo a entregar',
                 value: formatGs(settlement.collectedAmount),
                 tone: LogisticsTone.neutral,
                 icon: Icons.payments_outlined,
               ),
               MetricTile(
-                label: 'Esperado por entregas',
+                label: 'A cobrar por lo entregado',
                 value: formatGs(settlement.expectedAmount),
                 tone: LogisticsTone.neutral,
                 icon: Icons.receipt_long_outlined,
               ),
               MetricTile(
-                label: 'Diferencia',
-                value: formatGs(settlement.differenceAmount),
+                label: 'Diferencia de cobro',
+                value: describeMoneyDifference(settlement.differenceAmount),
                 tone: differenceToneValue,
                 icon: toneIcon(differenceToneValue),
-                hint: settlement.differenceAmount == 0
-                    ? 'Conciliado'
-                    : settlement.differenceAmount < 0
-                    ? 'Falta efectivo'
-                    : 'Cobrado de más',
               ),
               MetricTile(
                 label: 'Entregadas',
@@ -179,15 +176,17 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
                 icon: Icons.check_circle_outline,
               ),
               MetricTile(
-                label: 'A devolver',
+                label: 'Para devolver',
                 value: '${settlement.returnPendingCount}',
-                tone: LogisticsTone.warning,
+                tone: LogisticsTone.neutral,
                 icon: Icons.keyboard_return,
               ),
               MetricTile(
-                label: 'Faltantes',
+                label: 'No recibidas',
                 value: '${settlement.missingCount}',
-                tone: LogisticsTone.danger,
+                tone: settlement.missingCount > 0
+                    ? LogisticsTone.warning
+                    : LogisticsTone.neutral,
                 icon: Icons.report_outlined,
               ),
             ],
@@ -195,7 +194,7 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
           if (differences.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
             Text(
-              'Guías con diferencia de cobro',
+              'Guías cobradas por otro monto',
               style: theme.textTheme.titleSmall,
             ),
             for (final shipment in differences)
@@ -229,7 +228,9 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
           ],
           const SizedBox(height: AppSpacing.lg),
           Text(
-            closed ? 'Paquetes a devolver' : 'Volverían a la empresa',
+            closed
+                ? 'Vuelven a ${route.carrierName}'
+                : 'Si cerrás ahora, vuelven a ${route.carrierName}',
             style: theme.textTheme.titleSmall,
           ),
           if (settlement.toReturn.isEmpty)
@@ -254,7 +255,10 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
             ),
           if (settlement.missing.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('Faltantes', style: theme.textTheme.titleSmall),
+            Text(
+              'No recibidas (no te las entregaron)',
+              style: theme.textTheme.titleSmall,
+            ),
             for (final line in settlement.missing)
               ListTile(
                 contentPadding: EdgeInsets.zero,

@@ -87,8 +87,8 @@ class PendingSyncSheet extends ConsumerWidget {
                         final request = attempt.request;
                         final amount = request.collectionAmount;
                         final result = request.delivered
-                            ? 'Entregado${amount != null ? ' · cobro ${formatGs(amount)}' : ''}'
-                            : 'No entregado · ${state?.reasonLabel(request.reason) ?? ''}';
+                            ? 'Entregada${amount != null ? ' · cobro ${formatGs(amount)}' : ''}'
+                            : 'No entregada · ${state?.reasonLabel(request.reason) ?? ''}';
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.cloud_upload_outlined),

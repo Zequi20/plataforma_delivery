@@ -38,12 +38,12 @@ class _ReceiptPageState extends ConsumerState<ReceiptPage> {
         .fold(0, (sum, shipment) => sum + shipment.packages);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Confirmar recepción')),
+      appBar: AppBar(title: const Text('Recibir paquetes')),
       body: ListView(
         padding: AppInsets.listPage,
         children: [
           Text(
-            'Marcá como faltante lo que no te entregaron. Todo lo demás queda recibido.',
+            'Destildá las guías que no te entregaron. Las demás quedan recibidas.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -51,7 +51,7 @@ class _ReceiptPageState extends ConsumerState<ReceiptPage> {
             children: [
               TextButton(
                 onPressed: () => setState(missing.clear),
-                child: const Text('Marcar todo recibido'),
+                child: const Text('Marcar todas como recibidas'),
               ),
             ],
           ),
@@ -95,9 +95,9 @@ class _ReceiptPageState extends ConsumerState<ReceiptPage> {
                       final confirmed = await showDialog<bool>(
                         context: context,
                         builder: (context) => AlertDialog(
-                          title: const Text('Hay faltantes'),
+                          title: const Text('Guías no recibidas'),
                           content: Text(
-                            '${missing.length} guías quedan como faltantes y no se podrán entregar.',
+                            '${missing.length} ${missing.length == 1 ? 'guía queda' : 'guías quedan'} como no ${missing.length == 1 ? 'recibida' : 'recibidas'} y no se ${missing.length == 1 ? 'podrá' : 'podrán'} entregar.',
                           ),
                           actions: [
                             TextButton(

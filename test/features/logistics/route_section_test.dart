@@ -73,8 +73,13 @@ void main() {
     expect(find.text('Fixy Logística · planilla 16523'), findsOneWidget);
     expect(find.byKey(const ValueKey('receipt_banner')), findsOneWidget);
 
-    expect(find.text('Confirmar recepción'), findsOneWidget);
-    await tester.tap(find.text('Confirmar recepción'));
+    // The stage and the button share the name "Recibir paquetes".
+    final receiptButton = find.descendant(
+      of: find.byKey(const ValueKey('receipt_banner')),
+      matching: find.text('Recibir paquetes'),
+    );
+    expect(receiptButton, findsOneWidget);
+    await tester.tap(receiptButton);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('receipt_4')));
     await tester.pumpAndSettle();
@@ -110,7 +115,7 @@ void main() {
     final saved = repository.route!.shipmentById(1)!;
     expect(saved.status, ShipmentStatus.delivered);
     expect(saved.collectedAmount, 180000);
-    expect(find.text('Entregado'), findsOneWidget);
+    expect(find.text('Entregada'), findsOneWidget);
     expect(find.byKey(const ValueKey('deliver_button_1')), findsNothing);
   });
 

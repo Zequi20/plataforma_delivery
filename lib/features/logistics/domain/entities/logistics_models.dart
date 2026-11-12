@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 
 /// Carrier shipment status (orders-svc logistics contract).
 enum ShipmentStatus {
-  pendingReceipt('PENDING_RECEIPT', 'Por recibir'),
-  received('RECEIVED', 'Por entregar'),
-  missing('MISSING', 'Faltante'),
-  delivered('DELIVERED', 'Entregado'),
-  failed('FAILED', 'No entregado'),
-  returnPending('RETURN_PENDING', 'A devolver');
+  // Same names as the merchant portal: one name per state, guides are
+  // feminine ("Entregada").
+  pendingReceipt('PENDING_RECEIPT', 'Esperando recepción'),
+  received('RECEIVED', 'Pendiente'),
+  missing('MISSING', 'No recibida'),
+  delivered('DELIVERED', 'Entregada'),
+  failed('FAILED', 'No entregada'),
+  returnPending('RETURN_PENDING', 'Para devolver');
 
   const ShipmentStatus(this.apiValue, this.label);
 
@@ -29,7 +31,7 @@ enum ShipmentStatus {
 }
 
 enum CollectionStatus {
-  notRequired('NOT_REQUIRED', 'Sin cobro'),
+  notRequired('NOT_REQUIRED', 'Nada para cobrar'),
   pending('PENDING', 'Por cobrar'),
   partial('PARTIAL', 'Cobro parcial'),
   collected('COLLECTED', 'Cobrado');
@@ -48,7 +50,7 @@ enum CollectionStatus {
 }
 
 enum RouteStatus {
-  assigned('ASSIGNED', 'Por recibir'),
+  assigned('ASSIGNED', 'Esperando recepción'),
   inProgress('IN_PROGRESS', 'En curso'),
   closed('CLOSED', 'Cerrado');
 

@@ -8,6 +8,23 @@ import 'logistics_ui.dart';
 
 String formatGs(int amount) => CurrencyFormatter.formatGuarani(amount);
 
+/// A cash difference in words, never with a bare sign. [difference] is
+/// collected minus what had to be collected for the delivered guides.
+String describeMoneyDifference(int difference) {
+  if (difference == 0) return 'Sin diferencia';
+  return difference < 0
+      ? 'Faltan ${formatGs(-difference)}'
+      : 'Sobran ${formatGs(difference)}';
+}
+
+/// Business dates come as "2026-11-12"; shown as "12/11/2026".
+String formatBusinessDate(String value) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(value);
+  return match == null
+      ? value
+      : '${match.group(3)}/${match.group(2)}/${match.group(1)}';
+}
+
 class ShipmentStatusPill extends StatelessWidget {
   const ShipmentStatusPill({super.key, required this.shipment});
 
@@ -187,7 +204,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   amount == 0
-                      ? 'Sin cobro: la guía queda entregada con cobro pendiente.'
+                      ? 'No te pagó: queda entregada con ${formatGs(owed)} por cobrar.'
                       : 'El monto no coincide: explicá por qué.',
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
@@ -345,11 +362,24 @@ Future<String?> showVoidCollectionDialog(
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: Text('Anular cobro de ${formatGs(collection.amount)}'),
-        content: TextField(
-          controller: controller,
-          maxLength: 300,
-          decoration: const InputDecoration(labelText: 'Motivo (obligatorio)'),
-          onChanged: (_) => setState(() {}),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'La guía vuelve a quedar con ${formatGs(collection.amount)} por '
+              'cobrar. Después podés registrar el cobro correcto.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: controller,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                labelText: 'Motivo (obligatorio)',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
         ),
         actions: [
           TextButton(

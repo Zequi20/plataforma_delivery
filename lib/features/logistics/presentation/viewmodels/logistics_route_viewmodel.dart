@@ -497,7 +497,7 @@ class LogisticsRouteViewModel extends AutoDisposeAsyncNotifier<RouteState> {
           settlement: settlement,
           isBusy: false,
           noticeMessage:
-              'Recorrido cerrado. Rendí el efectivo y devolvé los paquetes.',
+              'Recorrido cerrado. Entregá el efectivo y devolvé los paquetes.',
         ),
       );
       return true;

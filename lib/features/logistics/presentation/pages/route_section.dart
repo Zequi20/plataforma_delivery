@@ -174,10 +174,10 @@ class _RouteBody extends ConsumerWidget {
         key: const ValueKey('receipt_banner'),
         tone: LogisticsTone.info,
         icon: Icons.inventory_2_outlined,
-        title: 'Confirmá la recepción antes de salir.',
+        title: 'Confirmá que tenés los paquetes antes de salir.',
         detail:
             '${route.shipments.length} guías · ${route.packagesCount} bultos de ${route.carrierName}.',
-        actionLabel: 'Confirmar recepción',
+        actionLabel: 'Recibir paquetes',
         onAction: () => _push(context, const ReceiptPage()),
       );
     }
@@ -213,7 +213,7 @@ class _RouteBody extends ConsumerWidget {
               'Próxima parada ${next.sequence}: ${next.addressText ?? 'sin dirección'}',
           detail:
               '${pendingHere.length} ${pendingHere.length == 1 ? 'guía' : 'guías'}'
-              '${toCollect > 0 ? ' · cobrar ${formatGs(toCollect)}' : ' · sin cobro'}',
+              '${toCollect > 0 ? ' · cobrar ${formatGs(toCollect)}' : ' · nada para cobrar'}',
           actionLabel: 'Ir a la parada',
           onAction: () => _push(context, StopDetailPage(stopId: next.id)),
         );
@@ -223,7 +223,7 @@ class _RouteBody extends ConsumerWidget {
         tone: LogisticsTone.success,
         title: 'Terminaste las paradas.',
         detail:
-            'Cerrá el recorrido y rendí ${formatGs(route.collectedAmount)} en efectivo.',
+            'Cerrá el recorrido: vas a entregar ${formatGs(route.collectedAmount)} en efectivo.',
         actionLabel: 'Cerrar y rendir',
         onAction: () => _push(context, const RouteClosePage()),
       );
@@ -232,7 +232,7 @@ class _RouteBody extends ConsumerWidget {
       tone: LogisticsTone.closed,
       title: 'Recorrido cerrado.',
       detail:
-          'Rendí ${formatGs(route.collectedAmount)} y devolvé ${route.failedCount} ${route.failedCount == 1 ? 'paquete' : 'paquetes'} a ${route.carrierName}.',
+          'Entregá ${formatGs(route.collectedAmount)} en efectivo y devolvé ${route.failedCount} ${route.failedCount == 1 ? 'paquete' : 'paquetes'} a ${route.carrierName}.',
       actionLabel: 'Ver rendición',
       onAction: () => _push(context, const RouteClosePage()),
     );
@@ -257,9 +257,9 @@ class _RouteBody extends ConsumerWidget {
             key: const ValueKey('difference_card'),
             tone: differenceTone(difference),
             title:
-                'Hay ${differences.length} ${differences.length == 1 ? 'cobro' : 'cobros'} con diferencia para revisar.',
+                '${describeMoneyDifference(difference)}: ${differences.length} ${differences.length == 1 ? 'guía cobrada' : 'guías cobradas'} por otro monto.',
             detail:
-                'Cobrado ${formatGs(route.collectedAmount)} de ${formatGs(route.deliveredExpectedAmount)} entregados.',
+                'Cobraste ${formatGs(route.collectedAmount)} de ${formatGs(route.deliveredExpectedAmount)} a cobrar por lo entregado.',
             actionLabel: 'Revisar',
             onAction: () => _push(context, const RouteClosePage()),
           ),
@@ -277,7 +277,7 @@ class _RouteBody extends ConsumerWidget {
                   style: theme.textTheme.titleMedium,
                 ),
                 Text(
-                  '${route.businessDate} · ${route.status.label} · '
+                  '${formatBusinessDate(route.businessDate)} · ${route.status.label} · '
                   '${route.stops.length} paradas · ${route.packagesCount} bultos',
                   style: theme.textTheme.bodySmall,
                 ),
@@ -285,7 +285,7 @@ class _RouteBody extends ConsumerWidget {
                 StageStepper(
                   stages: [
                     Stage(
-                      'Recibir carga',
+                      'Recibir paquetes',
                       route.status == RouteStatus.assigned
                           ? StageState.current
                           : StageState.done,
@@ -324,6 +324,9 @@ class _RouteBody extends ConsumerWidget {
                       value: '${route.pendingCount}',
                       tone: LogisticsTone.info,
                       icon: Icons.local_shipping_outlined,
+                      hint: route.failedCount > 0
+                          ? 'Incluye ${route.failedCount} para reintentar'
+                          : null,
                       onTap: () => onFilter(_StopFilter.pending),
                     ),
                     MetricTile(
@@ -336,7 +339,8 @@ class _RouteBody extends ConsumerWidget {
                     MetricTile(
                       label: 'No entregadas',
                       value: '${route.failedCount}',
-                      tone: LogisticsTone.danger,
+                      tone: LogisticsTone.neutral,
+                      hint: 'Se pueden reintentar',
                       icon: Icons.error_outline,
                       onTap: () => onFilter(_StopFilter.done),
                     ),
@@ -348,7 +352,7 @@ class _RouteBody extends ConsumerWidget {
                           : differenceTone(difference),
                       icon: Icons.payments_outlined,
                       hint:
-                          'de ${formatGs(route.deliveredExpectedAmount)} entregados',
+                          'de ${formatGs(route.deliveredExpectedAmount)} a cobrar por lo entregado',
                     ),
                   ],
                 ),

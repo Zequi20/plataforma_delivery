@@ -78,7 +78,7 @@ class StopDetailPage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             '${current.shipments.length} ${current.shipments.length == 1 ? 'guía' : 'guías'} · '
-            '${current.amountToCollect > 0 ? 'cobrar ${formatGs(current.shipments.where((shipment) => shipment.status.isPending).fold(0, (sum, shipment) => sum + shipment.amountStillOwed))} pendiente de ${formatGs(current.amountToCollect)}' : 'sin cobro'}',
+            '${current.amountToCollect > 0 ? 'cobrar ${formatGs(current.shipments.where((shipment) => shipment.status.isPending).fold(0, (sum, shipment) => sum + shipment.amountStillOwed))} pendiente de ${formatGs(current.amountToCollect)}' : 'nada para cobrar'}',
             key: const ValueKey('stop_summary'),
             style: theme.textTheme.labelLarge,
           ),
@@ -173,7 +173,7 @@ class _ShipmentCard extends ConsumerWidget {
             Text(
               shipment.amountToCollect > 0
                   ? 'A cobrar ${formatGs(shipment.amountToCollect)} · cobrado ${formatGs(shipment.collectedAmount)}'
-                  : 'Sin cobro',
+                  : 'Nada para cobrar',
               style: theme.textTheme.labelLarge,
             ),
             if (lastAttempt != null && !lastAttempt.delivered)
@@ -211,7 +211,7 @@ class _ShipmentCard extends ConsumerWidget {
                           note: input.note,
                         );
                       },
-                      child: const Text('No entregado'),
+                      child: const Text('No se pudo entregar'),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -231,7 +231,7 @@ class _ShipmentCard extends ConsumerWidget {
                           note: input.note,
                         );
                       },
-                      child: const Text('Entregado'),
+                      child: const Text('Entregar'),
                     ),
                   ),
                 ],

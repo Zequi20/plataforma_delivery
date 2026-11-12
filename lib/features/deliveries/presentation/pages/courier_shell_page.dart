@@ -223,11 +223,15 @@ class _CourierShellPageState extends ConsumerState<CourierShellPage> {
     if (section != _CourierSection.route || !attention.hasTask) {
       return Icon(icon);
     }
-    return Badge(
-      key: const ValueKey('route_tab_badge'),
-      label: Text(attention.pendingSync > 0 ? '${attention.pendingSync}' : '!'),
-      child: Icon(icon),
-    );
+    // Unsent deliveries show how many; a pending receipt is a plain dot (the
+    // route screen explains it), never a bare "!".
+    return attention.pendingSync > 0
+        ? Badge(
+            key: const ValueKey('route_tab_badge'),
+            label: Text('${attention.pendingSync}'),
+            child: Icon(icon),
+          )
+        : Badge(key: const ValueKey('route_tab_badge'), child: Icon(icon));
   }
 
   Widget _pageFor(CourierDashboardState state) {
@@ -3086,7 +3090,7 @@ class _SyncStatusButton extends StatelessWidget {
               ? Icons.cloud_off_outlined
               : Icons.cloud_upload_outlined,
         ),
-        label: Text('$count'),
+        label: Text('$count sin enviar'),
       ),
     );
   }
