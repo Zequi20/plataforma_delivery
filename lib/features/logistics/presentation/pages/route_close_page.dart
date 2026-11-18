@@ -143,13 +143,7 @@ class _RouteClosePageState extends ConsumerState<RouteClosePage> {
                 : 'Revisá las guías de abajo: se cobraron por otro monto.',
           ),
           const SizedBox(height: AppSpacing.md),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: AppSpacing.sm,
-            crossAxisSpacing: AppSpacing.sm,
-            childAspectRatio: 1.9,
+          MetricGrid(
             children: [
               MetricTile(
                 label: 'Efectivo a entregar',

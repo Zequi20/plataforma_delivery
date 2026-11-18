@@ -309,13 +309,7 @@ class _RouteBody extends ConsumerWidget {
               const SizedBox(height: AppSpacing.lg),
               RouteProgress(done: done, total: route.shipments.length),
               const SizedBox(height: AppSpacing.md),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: AppSpacing.sm,
-                crossAxisSpacing: AppSpacing.sm,
-                childAspectRatio: 2.1,
+              MetricGrid(
                 children: [
                   MetricTile(
                     label: 'Pendientes',

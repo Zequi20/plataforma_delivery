@@ -425,3 +425,41 @@ class BlockedReason extends StatelessWidget {
     );
   }
 }
+
+/// Two-column grid whose rows grow with their content, so long hints or
+/// large text scales never get clipped. Tiles in the same row share height.
+class MetricGrid extends StatelessWidget {
+  const MetricGrid({super.key, required this.children, this.columns = 2});
+
+  final List<Widget> children;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i += columns) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: AppSpacing.sm));
+      final cells = <Widget>[];
+      for (var j = 0; j < columns; j++) {
+        if (j > 0) cells.add(const SizedBox(width: AppSpacing.sm));
+        final index = i + j;
+        cells.add(
+          Expanded(
+            child: index < children.length
+                ? children[index]
+                : const SizedBox.shrink(),
+          ),
+        );
+      }
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: cells,
+          ),
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+  }
+}
